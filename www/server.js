@@ -19,6 +19,25 @@ const mimeTypes = {
 
 const server = http.createServer((req, res) => {
   const cleanUrl = req.url.split("?")[0];
+  if (cleanUrl === "/manifest.json") {
+    const files = {};
+    function scanDir(dir, rel) {
+      fs.readdirSync(dir).forEach(f => {
+        const full = path.join(dir, f);
+        const rpath = rel ? rel + "/" + f : f;
+        const st = fs.statSync(full);
+        if (st.isDirectory()) {
+          if (f !== "node_modules" && f !== "www" && !f.startsWith(".")) scanDir(full, rpath);
+        } else if (/\.(js|jpg|jpeg|png|css)$/i.test(f) && f !== "server.js") {
+          files[rpath] = st.size + "_" + Math.floor(st.mtimeMs);
+        }
+      });
+    }
+    scanDir(__dirname, "");
+    res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ files }));
+    return;
+  }
   let filePath = path.join(__dirname, cleanUrl === "/" ? "index.html" : cleanUrl);
   const ext = path.extname(filePath).toLowerCase();
   fs.readFile(filePath, (err, content) => {
