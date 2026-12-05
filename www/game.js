@@ -58,7 +58,7 @@ bgImg.onload = function() {
     it.gy = Math.min(it.gy, MAP_ROWS - 2);
   }
 };
-bgImg.src = "img/bg.jpg?v=46";
+bgImg.src = "img/bg.jpg";
 
 function loadAnim(folder) {
   const arr = new Array();
