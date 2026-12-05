@@ -12,16 +12,21 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Install Capacitor and Build APK
+      - name: Install Capacitor and Build Signed APK
         run: |
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
+          # Создаем постоянный ключ с фиксированным паролем и подписываем APK
+          keytool -genkey -v -keystore my-game.keystore -alias mygame -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=DungeonRPG, OU=Dev, O=MyGame, L=City, S=State, C=RU"
           cd android && chmod +x gradlew && ./gradlew assembleDebug
+          # Переподписываем APK постоянным ключом, чтобы обновления ставились поверх старой версии!
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -n 1)/zipalign -v -p 4 app/build/outputs/apk/debug/app-debug.apk app-aligned.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -n 1)/apksigner sign --ks ../my-game.keystore --ks-pass pass:123456 --key-pass pass:123456 --out app-signed.apk app-aligned.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DungeonRPG-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app-signed.apk
