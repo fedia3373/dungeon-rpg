@@ -9,12 +9,23 @@ window.isMobHost = function() { return false; };
 const loginModal = document.createElement("div");
 loginModal.id = "login-modal";
 loginModal.style.cssText = "display:flex;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(10,14,20,0.88);z-index:60;align-items:center;justify-content:center;";
-loginModal.innerHTML = '<div class="modal-box" style="max-width:290px !important;text-align:center;"><div style="font-size:28px;margin-bottom:6px;">⚔️</div><div style="font-size:17px;font-weight:bold;color:#ffe58f;margin-bottom:10px;">Вход в подземелье</div><input id="nick-input" type="text" maxlength="14" placeholder="Введите имя героя..." style="width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1.5px solid #d4af37;background:#10141a;color:#fff;font-size:15px;text-align:center;margin-bottom:12px;outline:none;"><button id="enter-game-btn" style="width:100%;padding:10px;background:linear-gradient(180deg,#2ecc71,#27ae60);border:none;border-radius:8px;color:#fff;font-size:15px;font-weight:bold;cursor:pointer;">Войти в игру</button></div>';
+loginModal.innerHTML = `<div class="modal-box" style="max-width:290px !important;text-align:center;">
+  <div style="font-size:24px;margin-bottom:4px;">⚔️</div>
+  <div style="font-size:16px;font-weight:bold;color:#ffe58f;margin-bottom:8px;">Вход в подземелье</div>
+  <input id="nick-input" type="text" maxlength="14" placeholder="Имя героя..." style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1.5px solid #d4af37;background:#10141a;color:#fff;font-size:14px;text-align:center;margin-bottom:8px;outline:none;">
+  <input id="srv-input" type="text" placeholder="ws://127.0.0.1:8000" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #485261;background:#0c0f14;color:#54a0ff;font-size:12px;text-align:center;margin-bottom:10px;outline:none;">
+  <button id="enter-game-btn" style="width:100%;padding:9px;background:linear-gradient(180deg,#2ecc71,#27ae60);border:none;border-radius:8px;color:#fff;font-size:15px;font-weight:bold;cursor:pointer;">Войти в игру</button>
+</div>`;
 document.body.appendChild(loginModal);
 isUiOpen = true;
 
 const nickInput = document.getElementById("nick-input");
 if (myNickName) nickInput.value = myNickName;
+const srvInpEl = document.getElementById("srv-input");
+if (srvInpEl) {
+  srvInpEl.value = localStorage.getItem("rpg_server_url") || "ws://127.0.0.1:8000";
+  if (location.port === "8000" || location.hostname.includes("loca.lt")) srvInpEl.style.display = "none";
+}
 
 function applyServerMobs(serverMobs) {
   if (!Array.isArray(serverMobs) || !Array.isArray(enemies)) return;
