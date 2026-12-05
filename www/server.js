@@ -1,0 +1,274 @@
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const WebSocket = require("ws");
+
+const PORT = 8000;
+const TILE_SIZE = 44;
+const MAP_COLS = 20;
+const MAP_ROWS = 20;
+
+const mimeTypes = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png"
+};
+
+const server = http.createServer((req, res) => {
+  const cleanUrl = req.url.split("?")[0];
+  let filePath = path.join(__dirname, cleanUrl === "/" ? "index.html" : cleanUrl);
+  const ext = path.extname(filePath).toLowerCase();
+  fs.readFile(filePath, (err, content) => {
+    if (err) { res.writeHead(404); res.end("Not Found"); }
+    else { res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream", "Cache-Control": "no-store, no-cache, must-revalidate" }); res.end(content); }
+  });
+});
+
+const wss = new WebSocket.Server({ server });
+const players = new Map();
+let nextPlayerId = 1;
+
+const obstacles = [
+  { gx: 6, gy: 7 }, { gx: 13, gy: 7 }, { gx: 6, gy: 13 }, { gx: 13, gy: 13 },
+  { gx: 3, gy: 5 }, { gx: 16, gy: 5 }, { gx: 9, gy: 10 }, { gx: 10, gy: 10 }
+];
+
+function isBlockedServer(gx, gy) {
+  if (gx <= 0 || gx >= MAP_COLS - 1 || gy <= 2 || gy >= MAP_ROWS - 2) return true;
+  if ((gx === 1 || gx === MAP_COLS - 2) && (gy === 3 || gy === MAP_ROWS - 3)) return true;
+  for (let i = 0; i < obstacles.length; i++) {
+    if (obstacles[i].gx === gx && obstacles[i].gy === gy) return true;
+  }
+  return false;
+}
+
+
+function findPathServer(sx, sy, ex, ey, selfMob) {
+  if (sx === ex && sy === ey) return [];
+  const open = [{ x: sx, y: sy, g: 0, f: Math.abs(ex - sx) + Math.abs(ey - sy), p: null }];
+  const closed = new Set();
+  const dirs = [{dx:0,dy:1,c:1},{dx:-1,dy:0,c:1},{dx:1,dy:0,c:1},{dx:0,dy:-1,c:1},{dx:-1,dy:1,c:1.4},{dx:-1,dy:-1,c:1.4},{dx:1,dy:-1,c:1.4},{dx:1,dy:1,c:1.4}];
+  let steps = 0;
+  while (open.length > 0 && steps < 250) {
+    steps++;
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
+    const cur = open.splice(bi, 1)[0];
+    const key = cur.x + "," + cur.y;
+    if (closed.has(key)) continue;
+    closed.add(key);
+    if (cur.x === ex && cur.y === ey) {
+      const res = [];
+      let n = cur;
+      while (n.p) { res.unshift({ x: n.x, y: n.y }); n = n.p; }
+      return res;
+    }
+    for (let d = 0; d < dirs.length; d++) {
+      const dir = dirs[d], nx = cur.x + dir.dx, ny = cur.y + dir.dy;
+      if (closed.has(nx + "," + ny) || isBlockedServer(nx, ny)) continue;
+      if (dir.dx !== 0 && dir.dy !== 0 && (isBlockedServer(cur.x + dir.dx, cur.y) || isBlockedServer(cur.x, cur.y + dir.dy))) continue;
+      const isEnd = (nx === ex && ny === ey);
+      if (!isEnd) {
+        const occMob = sharedMobs.some(o => o.alive && o !== selfMob && ((o.gx === nx && o.gy === ny) || (o.nextGx === nx && o.nextGy === ny)));
+        if (occMob) continue;
+      }
+      const ng = cur.g + dir.c;
+      open.push({ x: nx, y: ny, g: ng, f: ng + Math.max(Math.abs(ex - nx), Math.abs(ey - ny)), p: cur });
+    }
+  }
+  return [];
+}
+
+function getDirServer(dx, dy) {
+  if (dx === 0 && dy === 1) return 0; if (dx === -1 && dy === 1) return 1;
+  if (dx === -1 && dy === 0) return 2; if (dx === -1 && dy === -1) return 3;
+  if (dx === 0 && dy === -1) return 4; if (dx === 1 && dy === -1) return 5;
+  if (dx === 1 && dy === 0) return 6; if (dx === 1 && dy === 1) return 7;
+  return 0;
+}
+
+const sharedMobs = [
+  { id: 1, spawnGx: 8,  spawnGy: 4, gx: 8,  gy: 4, x: 8 * TILE_SIZE,  y: 4 * TILE_SIZE, nextGx: 8,  nextGy: 4, hp: 60, maxHp: 60, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 },
+  { id: 2, spawnGx: 9,  spawnGy: 4, gx: 9,  gy: 4, x: 9 * TILE_SIZE,  y: 4 * TILE_SIZE, nextGx: 9,  nextGy: 4, hp: 60, maxHp: 60, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 },
+  { id: 3, spawnGx: 10, spawnGy: 4, gx: 10, gy: 4, x: 10 * TILE_SIZE, y: 4 * TILE_SIZE, nextGx: 10, nextGy: 4, hp: 80, maxHp: 80, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 },
+  { id: 4, spawnGx: 11, spawnGy: 4, gx: 11, gy: 4, x: 11 * TILE_SIZE, y: 4 * TILE_SIZE, nextGx: 11, nextGy: 4, hp: 60, maxHp: 60, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 }
+];
+
+function broadcast(dataObj, excludeWs) {
+  const msg = JSON.stringify(dataObj);
+  wss.clients.forEach(client => {
+    if (client !== excludeWs && client.readyState === WebSocket.OPEN) client.send(msg);
+  });
+}
+
+setInterval(() => {
+  const now = Date.now();
+  players.forEach((pl, oid) => {
+    if (now - (pl.lastSeen || now) > 3500) {
+      players.delete(oid);
+      broadcast({ type: "leave", id: oid }, null);
+    }
+  });
+  const activePlayers = Array.from(players.values()).filter(p => p.hp > 0);
+
+  for (let i = 0; i < sharedMobs.length; i++) {
+    const m = sharedMobs[i];
+    if (!m.alive) {
+      if (m.respawnTimer > 0) {
+        m.respawnTimer--;
+        if (m.respawnTimer <= 0) {
+          m.alive = true; m.hp = m.maxHp;
+          m.gx = m.spawnGx; m.gy = m.spawnGy;
+          m.nextGx = m.gx; m.nextGy = m.gy;
+          m.x = m.gx * TILE_SIZE; m.y = m.gy * TILE_SIZE;
+          m.moving = false; m.isAttacking = false; m.atkTimer = 0;
+        }
+      }
+      continue;
+    }
+
+    if (m.atkTimer > 0) m.atkTimer--;
+    if (m.atkTimer <= 18) m.isAttacking = false;
+
+    let targetP = null;
+    let minDist = 999;
+    for (let j = 0; j < activePlayers.length; j++) {
+      const p = activePlayers[j];
+      const d = Math.max(Math.abs(p.gx - m.gx), Math.abs(p.gy - m.gy));
+      if (d <= 8 && d < minDist) { minDist = d; targetP = p; }
+    }
+
+    if (!m.moving) {
+      if (targetP && minDist === 1) {
+        const ax = Math.sign(targetP.gx - m.gx);
+        m.dir = getDirServer(ax, Math.sign(targetP.gy - m.gy));
+        if (ax < 0) m.lastFlip = true; else if (ax > 0) m.lastFlip = false;
+        if (m.atkTimer === 0) {
+          m.isAttacking = true;
+          m.atkTimer = 30;
+          const r = Math.random();
+          if (r < 0.20) {
+            broadcast({ type: "combatText", gx: targetP.gx, gy: targetP.gy, text: "Уклонение!", color: "#4fc3f7", scale: 1.05 }, null);
+          } else {
+            const isCrit = r > 0.95;
+            const dmg = isCrit ? 8 : 4;
+            broadcast({ type: "mobHitPlayer", mobId: m.id, targetId: targetP.id, dmg: dmg, isCrit: isCrit }, null);
+            broadcast({ type: "combatText", gx: targetP.gx, gy: targetP.gy, text: isCrit ? ("КРИТ! -" + dmg) : ("-" + dmg), color: isCrit ? "#ff1744" : "#ff5252", scale: isCrit ? 1.25 : 1.05 }, null);
+          }
+        }
+      } else if (targetP && minDist > 1) {
+        const fl = [{ox:0,oy:-1},{ox:1,oy:0},{ox:0,oy:1},{ox:-1,oy:0}][m.id % 4];
+        let gx = targetP.gx + fl.ox, gy = targetP.gy + fl.oy;
+        const slotBusy = sharedMobs.some(o => o.alive && o !== m && o.gx === gx && o.gy === gy);
+        if (isBlockedServer(gx, gy) || slotBusy) { gx = targetP.gx; gy = targetP.gy; }
+
+        const path = findPathServer(m.gx, m.gy, gx, gy, m);
+        if (path.length > 0) {
+          const step = path[0];
+          const occMob = sharedMobs.some(o => o.alive && o !== m && ((o.gx === step.x && o.gy === step.y) || (o.nextGx === step.x && o.nextGy === step.y)));
+          const occPl = activePlayers.some(pl => pl.gx === step.x && pl.gy === step.y);
+          if (!occMob && !occPl) {
+            const dx = Math.sign(step.x - m.gx), dy = Math.sign(step.y - m.gy);
+            m.nextGx = step.x; m.nextGy = step.y;
+            m.dir = getDirServer(dx, dy);
+            if (dx < 0) m.lastFlip = true; else if (dx > 0) m.lastFlip = false;
+            m.moving = true;
+          }
+        }
+      }
+    }
+
+    if (m.moving) {
+      const dx = m.nextGx * TILE_SIZE - m.x;
+      const dy = m.nextGy * TILE_SIZE - m.y;
+      if (Math.abs(dx) <= m.speed && Math.abs(dy) <= m.speed) {
+        m.x = m.nextGx * TILE_SIZE; m.y = m.nextGy * TILE_SIZE;
+        m.gx = m.nextGx; m.gy = m.nextGy;
+        m.moving = false;
+      } else {
+        m.x += Math.sign(dx) * m.speed;
+        m.y += Math.sign(dy) * m.speed;
+      }
+    }
+  }
+
+  if (wss.clients.size > 0) {
+    broadcast({ type: "mobsSync", mobs: sharedMobs }, null);
+  }
+}, 40);
+
+wss.on("connection", (ws) => {
+  const pid = "p_" + (nextPlayerId++);
+  players.set(pid, {
+    id: pid, name: "Герой #" + pid.replace("p_", ""), level: 1,
+    gx: 9, gy: 17, x: 9 * TILE_SIZE, y: 17 * TILE_SIZE,
+    dir: 0, lastFlip: false, moving: false, isAttacking: false, hp: 100, maxHp: 100, lastSeen: Date.now()
+  });
+
+  ws.send(JSON.stringify({ type: "init", id: pid, players: Array.from(players.values()), mobs: sharedMobs }));
+  broadcast({ type: "join", player: players.get(pid) }, ws);
+
+  ws.on("message", (raw) => {
+    try {
+      const msg = JSON.parse(raw);
+      const p = players.get(pid);
+      if (!p) return;
+      if (msg.type === "setName") {
+        p.name = String(msg.name || "Герой").slice(0, 16);
+        p.lastSeen = Date.now();
+        players.forEach((other, oid) => {
+          if (oid !== pid && other.name === p.name) {
+            players.delete(oid);
+            broadcast({ type: "leave", id: oid }, null);
+          }
+        });
+        broadcast({ type: "update", player: p }, ws);
+      } else if (msg.type === "state") {
+        Object.assign(p, msg.state); p.lastSeen = Date.now();
+        broadcast({ type: "update", player: p }, ws);
+      } else if (msg.type === "chat") {
+        const cleanText = String(msg.text || "").trim().slice(0, 120);
+        if (cleanText) broadcast({ type: "chat", id: pid, name: p.name, text: cleanText }, null);
+      } else if (msg.type === "hitMob") {
+        const m = sharedMobs.find(x => x.id === msg.mobId);
+        if (m && m.alive) {
+          const r = Math.random();
+          if (r < 0.15) {
+            broadcast({ type: "combatText", gx: m.gx, gy: m.gy, text: "Промах!", color: "#cccccc", scale: 0.95 }, null);
+            return;
+          }
+          const isCrit = r > 0.95;
+          const baseDmg = Math.max(1, Number(msg.dmg) || 10);
+          const finalDmg = isCrit ? baseDmg * 2 : baseDmg;
+          m.hp = Math.max(0, m.hp - finalDmg);
+          broadcast({ type: "combatText", gx: m.gx, gy: m.gy, text: isCrit ? ("КРИТ! -" + finalDmg) : ("-" + finalDmg), color: isCrit ? "#ffae00" : "#ffffff", scale: isCrit ? 1.25 : 1.05 }, null);
+          if (m.hp <= 0) {
+            m.alive = false;
+            m.respawnTimer = 120;
+            ws.send(JSON.stringify({ type: "mobKilled", mobId: m.id, xp: 40 }));
+          }
+          broadcast({ type: "mobsSync", mobs: sharedMobs }, null);
+        }
+      } else if (msg.type === "pvpHit") {
+        const target = players.get(msg.targetId);
+        if (target && target.hp > 0) {
+          const dmg = Math.max(1, Number(msg.dmg) || 10);
+          broadcast({ type: "pvpDamage", attackerId: pid, attackerName: p.name, targetId: target.id, dmg: dmg }, null);
+          broadcast({ type: "combatText", gx: target.gx, gy: target.gy, text: "PvP -" + dmg, color: "#ff1744", scale: 1.2 }, null);
+        }
+      }
+    } catch (e) {}
+  });
+
+  ws.on("close", () => {
+    players.delete(pid);
+    broadcast({ type: "leave", id: pid }, null);
+  });
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log("Сервер (единая логика боя) запущен на порту " + PORT);
+});
