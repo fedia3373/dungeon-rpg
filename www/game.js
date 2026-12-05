@@ -58,13 +58,13 @@ bgImg.onload = function() {
     it.gy = Math.min(it.gy, MAP_ROWS - 2);
   }
 };
-bgImg.src = "assets/bg.jpg?v=46";
+bgImg.src = "img/bg.jpg?v=46";
 
 function loadAnim(folder) {
   const arr = new Array();
   for (let i = 1; i <= 4; i++) {
     const img = new Image();
-    img.src = "assets/" + folder + "/" + i + ".jpg";
+    img.src = "img/" + folder + "/" + i + ".jpg";
     arr.push(img);
   }
   return arr;
