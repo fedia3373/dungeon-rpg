@@ -50,6 +50,7 @@ function connectToGameServer() {
   socket = new WebSocket(proto + "//" + location.host);
 
   socket.onopen = function() {
+    if (typeof addChatLine === "function") addChatLine("", "Подключено к серверу!", "#2ecc71");
     if (myNickName) socket.send(JSON.stringify({ type: "setName", name: myNickName }));
   };
 
@@ -95,7 +96,8 @@ function connectToGameServer() {
     } catch (e) {}
   };
 
-  socket.onclose = function() { setTimeout(connectToGameServer, 2000); };
+  socket.onclose = function() {
+    if (typeof addChatLine === "function") addChatLine("", "Нет связи с сервером (повтор...)", "#e74c3c"); setTimeout(connectToGameServer, 2000); };
 }
 
 document.getElementById("enter-game-btn").onclick = function() {
