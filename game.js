@@ -504,3 +504,26 @@ if (typeof isMobHost !== "function" || isMobHost()) updateSingleEnemy(enemies.at
   requestAnimationFrame(draw);
 }
 draw();
+
+window._jsErrors = [];
+window.addEventListener("error", function(e) {
+  const msg = e.message || (e.target && e.target.tagName ? ("ERR_LOAD: " + e.target.tagName + " -> " + e.target.src) : "Unknown error");
+  window._jsErrors.push(msg);
+}, true);
+
+window.updateDebugLog = function() {
+  const box = document.getElementById("debug-log-box");
+  if (!box) return;
+  const idle0 = (anims && anims.idle && anims.idle[0]) ? anims.idle[0] : null;
+  const lines = [
+    "URL: " + location.href,
+    "BG src: " + (bgImg ? bgImg.src : "none"),
+    "BG size: " + (bgImg ? (bgImg.complete + " / " + bgImg.naturalWidth + "x" + bgImg.naturalHeight) : "no"),
+    "HERO src: " + (idle0 ? idle0.src : "none"),
+    "HERO size: " + (idle0 ? (idle0.complete + " / " + idle0.naturalWidth + "x" + idle0.naturalHeight) : "no"),
+    "MAP: " + MAP_COLS + "x" + MAP_ROWS + " | ZOOM: " + ZOOM,
+    "Errors (" + window._jsErrors.length + "): " + (window._jsErrors.slice(-4).join(" | ") || "нет")
+  ];
+  box.innerHTML = lines.join("<br>");
+};
+setInterval(window.updateDebugLog, 1500);
