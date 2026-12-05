@@ -2,10 +2,6 @@
   "appId": "com.mygame.dungeonrpg",
   "appName": "Dungeon RPG",
   "webDir": "www",
-  "server": {
-    "androidScheme": "http",
-    "cleartext": true
-  },
   "android": {
     "allowMixedContent": true
   }
