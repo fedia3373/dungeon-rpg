@@ -22,6 +22,14 @@ window.refreshDevPanel = function() {
   if (!infoEl || !logEl) return;
 
   const idle0 = (typeof anims !== "undefined" && anims.idle && anims.idle[0]) ? anims.idle[0] : null;
+  
+  let pxInfo = "";
+  try {
+    const p = ctx.getImageData(Math.floor(canvas.width/2), Math.floor(canvas.height/2), 1, 1).data;
+    pxInfo = "rgba(" + p[0] + "," + p[1] + "," + p[2] + "," + p[3] + ")";
+  } catch (e) { pxInfo = "err:" + e.message; }
+  const cvsList = Array.from(document.querySelectorAll("canvas")).map(c => c.id + "[" + c.width + "x" + c.height + " z=" + getComputedStyle(c).zIndex + "]").join(", ");
+
   const wsState = (typeof socket !== "undefined" && socket) ? ["CONNECTING", "OPEN", "CLOSING", "CLOSED"][socket.readyState] : "NONE";
 
   infoEl.innerHTML = [
@@ -29,7 +37,9 @@ window.refreshDevPanel = function() {
     "<b>WS:</b> " + wsState + " (" + (window.GAME_SERVER_URL || "local") + ")",
     "<b>BG:</b> " + (typeof bgImg !== "undefined" ? (bgImg.getAttribute("src") + " → complete=" + bgImg.complete + ", " + bgImg.naturalWidth + "x" + bgImg.naturalHeight) : "нет"),
     "<b>HERO:</b> " + (idle0 ? (idle0.getAttribute("src") + " → complete=" + idle0.complete + ", " + idle0.naturalWidth + "x" + idle0.naturalHeight) : "нет"),
-    "<b>MAP:</b> " + (typeof MAP_COLS !== "undefined" ? (MAP_COLS + "x" + MAP_ROWS + " | ZOOM=" + ZOOM) : "?")
+    "<b>MAP:</b> " + (typeof MAP_COLS !== "undefined" ? (MAP_COLS + "x" + MAP_ROWS + " | ZOOM=" + ZOOM) : "?"),
+    "<b>CENTER_PX:</b> " + pxInfo,
+    "<b>CANVASES:</b> " + cvsList
   ].join("<br>");
 
   logEl.innerHTML = window._devLogs.length > 0
