@@ -1,11 +1,11 @@
 {
   "admin": {
     "name": "Admin",
-    "updatedAt": 1796598778854,
+    "updatedAt": 1796599129853,
     "level": 25,
     "xp": 321430,
     "maxXp": 321430,
-    "hp": 900,
+    "hp": 780,
     "maxHp": 1000,
     "baseDamage": 152,
     "gold": 2480,
