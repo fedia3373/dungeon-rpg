@@ -443,6 +443,7 @@ ctx.fillRect(bx, by, 40 * (c.hp / c.maxHp), 5);
 }
 }
 function draw() {
+  requestAnimationFrame(draw);
 ctx.imageSmoothingEnabled = true;
 ctx.fillStyle = "#14181d";
 ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -501,7 +502,6 @@ if (typeof isMobHost !== "function" || isMobHost()) updateSingleEnemy(enemies.at
 }
 
   if (typeof processXpAndRespawn === "function") processXpAndRespawn();
-  requestAnimationFrame(draw);
 }
 draw();
 
