@@ -163,12 +163,7 @@ function broadcast(dataObj, excludeWs) {
 
 setInterval(() => {
   const now = Date.now();
-  players.forEach((pl, oid) => {
-    if (now - (pl.lastSeen || now) > 3500) {
-      players.delete(oid);
-      broadcast({ type: "leave", id: oid }, null);
-    }
-  });
+  // Игроки удаляются только при реальном разрыве WebSocket
   const activePlayers = Array.from(players.values()).filter(p => p.hp > 0);
 
   for (let i = 0; i < sharedMobs.length; i++) {
@@ -308,7 +303,7 @@ wss.on("connection", (ws) => {
         broadcast({ type: "update", player: p }, ws);
       } else if (msg.type === "chat") {
         const cleanText = String(msg.text || "").trim().slice(0, 120);
-        if (cleanText) broadcast({ type: "chat", id: pid, name: p.name, text: cleanText }, null);
+        if (cleanText) { console.log("[ЧАТ] " + p.name + ": " + cleanText); broadcast({ type: "chat", id: pid, name: p.name, text: cleanText }, null); }
       } else if (msg.type === "hitMob") {
         const m = sharedMobs.find(x => x.id === msg.mobId);
         if (m && m.alive) {

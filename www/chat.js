@@ -92,7 +92,7 @@ setInterval(function() {
         } else if (data.type === "leave") {
           addChatLine("", "Игрок покинул зал", "#9aa5b1");
         }
-      } catch (e) {}
+      } catch (e) { if (typeof pushDevLog === "function") pushDevLog("CAUGHT_ERR", "chat.js: " + e.message); }
     };
   }
 }, 300);

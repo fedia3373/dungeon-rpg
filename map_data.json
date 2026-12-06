@@ -1,65 +1,27 @@
 {
   "spawn": {
-    "gx": 9,
-    "gy": 17
+    "gx": 11,
+    "gy": 20
   },
   "walls": [],
-  "mobs": [
+  "dropTable": [
     {
-      "id": 1,
-      "gx": 7,
-      "gy": 17,
-      "hp": 70
-    }
-  ],
-  "items": [
-    {
-      "gx": 8,
-      "gy": 5,
-      "icon": "🧪",
-      "name": "Зелье HP",
-      "type": "heal",
-      "val": 30
-    },
-    {
-      "gx": 5,
-      "gy": 8,
       "icon": "💰",
       "name": "Золото",
       "type": "gold",
-      "val": 50
+      "val": 25,
+      "chance": 50
     },
     {
-      "gx": 9,
-      "gy": 9,
       "icon": "🧪",
       "name": "Зелье HP",
       "type": "heal",
-      "val": 30
-    },
-    {
-      "gx": 10,
-      "gy": 7,
-      "icon": "📜",
-      "name": "Свиток Ур.",
-      "type": "lvl",
-      "val": 1
-    },
-    {
-      "gx": 7,
-      "gy": 11,
-      "icon": "🗡️",
-      "name": "Клинок",
-      "type": "atk",
-      "val": 10
-    },
-    {
-      "gx": 7,
-      "gy": 6,
-      "icon": "⚔️",
-      "name": "Меч +8",
-      "type": "equip"
-    },
+      "val": 30,
+      "chance": 30
+    }
+  ],
+  "mobs": [],
+  "items": [
     {
       "gx": 11,
       "gy": 6,

@@ -89,6 +89,50 @@ setInterval(function() {
   }
 }, 250);
 
+
+// Автоотправка критических ошибок на сервер в реальном времени
+const _origPush = pushDevLog;
+window.pushDevLog = function(level, msg) {
+  _origPush(level, msg);
+  if ((level.includes("ERR") || level.includes("FAIL")) && typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+    try { socket.send(JSON.stringify({ type: "liveError", error: level + ": " + msg })); } catch (e) {}
+  }
+};
+
+// Проверка, не уехал ли чат или холст за границы экрана
+window.checkUiBounds = function() {
+  const issues = [];
+  const cb = document.getElementById("online-chat-box");
+  if (cb) {
+    const r = cb.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight || r.width === 0) {
+      issues.push("Чат вне экрана: top=" + Math.round(r.top) + " bottom=" + Math.round(r.bottom) + " winH=" + window.innerHeight);
+    }
+  }
+  return issues;
+};
+
+// Горячая загрузка свежих JS-модулей с сервера без пересборки APK!
+window.hotReloadModules = async function() {
+  const httpBase = (window.GAME_SERVER_URL || "ws://127.0.0.1:8000").replace(/^ws/, "http").replace(/\/$/, "");
+  const modules = ["chat.js", "admin_editor.js", "respawn_system.js"];
+  let ok = 0;
+  for (const mod of modules) {
+    try {
+      const res = await fetch(httpBase + "/" + mod + "?t=" + Date.now());
+      if (res.ok) {
+        const code = await res.text();
+        (0, eval)(code);
+        ok++;
+        pushDevLog("HOT_RELOAD", "Обновлен модуль: " + mod);
+      }
+    } catch (e) {
+      pushDevLog("HOT_ERR", mod + ": " + e.message);
+    }
+  }
+  alert("Горячее обновление завершено (" + ok + "/" + modules.length + " модулей применено)!");
+};
+
 window.runFullAssetAudit = function() {
   const report = [];
   report.push("ВЕРСИЯ КЛИЕНТА: " + window.CLIENT_VERSION + " | СЕРВЕР: " + window.SERVER_VERSION_REMOTE);
@@ -159,7 +203,7 @@ function mountDevPanel() {
     <div style="display:flex;gap:5px;margin-top:5px;">
       <button type="button" onclick="refreshDevPanel()" style="flex:1;padding:5px;background:#21262d;border:1px solid #484f58;border-radius:6px;color:#c9d1d9;font-size:10px;">🔄 Обновить</button>
       <button type="button" onclick="sendLogToServer()" style="flex:1;padding:5px;background:#238636;border:none;border-radius:6px;color:#fff;font-size:10px;font-weight:bold;">📤 На сервер</button>
-      <button type="button" onclick="copyDevLog()" style="flex:1;padding:5px;background:#1f6feb;border:none;border-radius:6px;color:#fff;font-size:10px;">📋 Копия</button>
+      <button type="button" onclick="copyDevLog()" style="flex:1;padding:5px;background:#1f6feb;border:none;border-radius:6px;color:#fff;font-size:10px;">📋 Копия</button><button type="button" onclick="hotReloadModules()" style="flex:1;padding:5px;background:#8957e5;border:none;border-radius:6px;color:#fff;font-size:10px;font-weight:bold;">⚡ Патч</button>
     </div>
   `;
   backBtn.parentElement.insertBefore(wrap, backBtn);

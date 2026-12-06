@@ -104,7 +104,7 @@ function connectToGameServer() {
       } else if (msg.type === "pvpDamage") {
         if (msg.targetId === myPlayerId && hero.hp > 0) { hero.hp = Math.max(0, hero.hp - msg.dmg); updateStatusBar(); }
       }
-    } catch (e) {}
+    } catch (e) { if (typeof pushDevLog === "function") pushDevLog("CAUGHT_ERR", "multiplayer.js: " + e.message); }
   };
 
   socket.onclose = function() {
