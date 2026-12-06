@@ -505,3 +505,31 @@ if (typeof isMobHost !== "function" || isMobHost()) updateSingleEnemy(enemies.at
 }
 draw();
 
+
+function makeWebViewSafeImage(img) {
+  if (!img || img._wvSafe) return;
+  const convert = () => {
+    if (img._wvSafe || !img.complete || img.naturalWidth === 0) return;
+    img._wvSafe = true;
+    try {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      c.getContext("2d").drawImage(img, 0, 0);
+      img._safeCanvas = c;
+    } catch (e) {}
+  };
+  if (img.complete && img.naturalWidth > 0) convert();
+  else img.addEventListener("load", convert, { once: true });
+}
+
+makeWebViewSafeImage(bgImg);
+if (typeof anims !== "undefined") {
+  Object.values(anims).forEach(arr => { if (Array.isArray(arr)) arr.forEach(makeWebViewSafeImage); });
+}
+
+const _safeDrawOrig = ctx.drawImage.bind(ctx);
+ctx.drawImage = function(img, ...args) {
+  if (img && img._safeCanvas) return _safeDrawOrig(img._safeCanvas, ...args);
+  return _safeDrawOrig(img, ...args);
+};
