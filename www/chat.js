@@ -51,7 +51,9 @@ function sendChatMessage() {
   isUiOpen = false;
 }
 
-document.getElementById("chat-send-btn").onclick = sendChatMessage;
+const sBtn = document.getElementById("chat-send-btn");
+sBtn.ontouchstart = function(e) { e.preventDefault(); sendChatMessage(); };
+sBtn.onclick = sendChatMessage;
 document.getElementById("chat-text-input").addEventListener("keydown", function(e) {
   if (e.key === "Enter") sendChatMessage();
 });

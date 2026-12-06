@@ -207,7 +207,6 @@ window.setEditorBrush = function(b) {
 };
 
 window.toggleEditorMode = function(state) {
-  if (!state && window.isEditorMode && typeof saveEditorMapToServer === "function") saveEditorMapToServer();
   window.isEditorMode = state;
   edBar.style.display = state ? "flex" : "none";
   if (state && typeof closeAllModals === "function") closeAllModals();
