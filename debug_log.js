@@ -16,10 +16,6 @@ window.addEventListener("error", function(e) {
   pushDevLog("SYS", msg);
 }, true);
 
-window.addEventListener("unhandledrejection", function(e) {
-  pushDevLog("PROMISE", String(e.reason));
-});
-
 window.refreshDevPanel = function() {
   const infoEl = document.getElementById("dev-sys-info");
   const logEl = document.getElementById("dev-sys-logs");
@@ -38,7 +34,7 @@ window.refreshDevPanel = function() {
 
   logEl.innerHTML = window._devLogs.length > 0
     ? window._devLogs.slice().reverse().join("<br>")
-    : "<span style='color:#8b949e'>Ошибок и сбоев не зафиксировано</span>";
+    : "<span style='color:#8b949e'>Ошибок не зафиксировано</span>";
 };
 
 window.copyDevLog = function() {
@@ -46,30 +42,32 @@ window.copyDevLog = function() {
   const logsText = window._devLogs.join("\n");
   const full = "--- SYSTEM ---\n" + infoText + "\n--- LOGS ---\n" + (logsText || "empty");
   if (navigator.clipboard) {
-    navigator.clipboard.writeText(full).then(() => alert("Лог скопирован в буфер обмена!"));
+    navigator.clipboard.writeText(full).then(() => alert("Лог скопирован!"));
   } else {
     prompt("Скопируйте лог:", full);
   }
 };
 
-// Встраиваем панель в существующее окно Настроек (#settings-modal)
-setTimeout(function() {
-  const modalBox = document.querySelector("#settings-modal .modal-box");
-  if (!modalBox || document.getElementById("dev-panel-wrap")) return;
+function mountDevPanel() {
+  if (document.getElementById("dev-panel-wrap")) return;
+  const btns = Array.from(document.querySelectorAll("button"));
+  const backBtn = btns.find(b => b.textContent && b.textContent.includes("Назад в меню"));
+  if (!backBtn || !backBtn.parentElement) return;
 
   const wrap = document.createElement("div");
   wrap.id = "dev-panel-wrap";
-  wrap.style.cssText = "margin-top:12px;border-top:1px solid #30363d;padding-top:10px;text-align:left;";
+  wrap.style.cssText = "margin:10px 0;border-top:1px solid #30363d;padding-top:8px;text-align:left;";
   wrap.innerHTML = `
-    <div style="font-size:12px;font-weight:bold;color:#ffe58f;margin-bottom:6px;">🛠️ Системный лог и диагностика</div>
-    <div id="dev-sys-info" style="padding:7px;background:#0d1117;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:10px;color:#79c0ff;line-height:1.4;margin-bottom:6px;word-break:break-all;"></div>
-    <div id="dev-sys-logs" style="padding:7px;background:#090c10;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:10px;color:#ff7b72;max-height:95px;overflow-y:auto;line-height:1.35;word-break:break-all;"></div>
-    <div style="display:flex;gap:6px;margin-top:6px;">
-      <button onclick="refreshDevPanel()" style="flex:1;padding:6px;background:#21262d;border:1px solid #484f58;border-radius:6px;color:#c9d1d9;font-size:11px;cursor:pointer;">🔄 Обновить</button>
-      <button onclick="copyDevLog()" style="flex:1;padding:6px;background:#1f6feb;border:none;border-radius:6px;color:#fff;font-size:11px;cursor:pointer;">📋 Скопировать лог</button>
+    <div style="font-size:11px;font-weight:bold;color:#ffe58f;margin-bottom:4px;">🛠️ Системный лог и диагностика</div>
+    <div id="dev-sys-info" style="padding:6px;background:#0d1117;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:9px;color:#79c0ff;line-height:1.35;margin-bottom:5px;word-break:break-all;"></div>
+    <div id="dev-sys-logs" style="padding:6px;background:#090c10;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:9px;color:#ff7b72;max-height:75px;overflow-y:auto;line-height:1.3;word-break:break-all;"></div>
+    <div style="display:flex;gap:6px;margin-top:5px;">
+      <button type="button" onclick="refreshDevPanel()" style="flex:1;padding:5px;background:#21262d;border:1px solid #484f58;border-radius:6px;color:#c9d1d9;font-size:11px;">🔄 Обновить</button>
+      <button type="button" onclick="copyDevLog()" style="flex:1;padding:5px;background:#1f6feb;border:none;border-radius:6px;color:#fff;font-size:11px;">📋 Скопировать</button>
     </div>
   `;
-  modalBox.appendChild(wrap);
+  backBtn.parentElement.insertBefore(wrap, backBtn);
   window.refreshDevPanel();
-  setInterval(window.refreshDevPanel, 1500);
-}, 400);
+  setInterval(window.refreshDevPanel, 1200);
+}
+setInterval(mountDevPanel, 500);
