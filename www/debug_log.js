@@ -1,9 +1,14 @@
+window.CLIENT_VERSION = "v1.4.0";
+window.SERVER_VERSION_REMOTE = "ожидание...";
 window._devLogs = [];
+
 function pushDevLog(level, msg) {
   const t = new Date().toTimeString().slice(0, 8);
   window._devLogs.push("[" + t + "] " + level + ": " + msg);
-  if (window._devLogs.length > 60) window._devLogs.shift();
+  if (window._devLogs.length > 120) window._devLogs.shift();
 }
+
+pushDevLog("BOOT", "Запуск клиента " + window.CLIENT_VERSION + " | URL=" + location.href);
 
 const origConsoleErr = console.error;
 console.error = function(...args) {
@@ -13,52 +18,91 @@ console.error = function(...args) {
 
 window.addEventListener("error", function(e) {
   const msg = e.message || (e.target && e.target.tagName ? ("LOAD_FAIL <" + e.target.tagName + "> src=" + e.target.src) : "Unknown error");
-  pushDevLog("SYS", msg);
+  pushDevLog("SYS_ERR", msg);
 }, true);
+
+window.addEventListener("unhandledrejection", function(e) {
+  pushDevLog("PROMISE_ERR", String(e.reason));
+});
+
+// Глобальный трекер всех нажатий (кнопки, поля ввода, тапы по карте)
+document.addEventListener("touchstart", function(e) {
+  const el = e.target;
+  if (!el) return;
+  if (el.id === "game") {
+    const t = e.touches.item(0);
+    if (t && typeof ZOOM !== "undefined" && typeof hero !== "undefined") {
+      const wx = (t.clientX - canvas.width / 2) / ZOOM + (hero.x + OX + TILE_SIZE / 2);
+      const wy = (t.clientY - canvas.height / 2) / ZOOM + (hero.y + OY + TILE_SIZE / 2);
+      const cgx = Math.floor(wx / TILE_SIZE), cgy = Math.floor(wy / TILE_SIZE);
+      pushDevLog("TAP_MAP", "Клетка (" + cgx + "," + cgy + ") | Редактор=" + !!window.isEditorMode + " | Кисть=" + (window.editorBrush || "none"));
+    }
+  } else {
+    const label = (el.innerText || el.value || el.placeholder || "").trim().slice(0, 24);
+    pushDevLog("TAP_UI", "<" + el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + "> \"" + label + "\"");
+  }
+}, true);
+
+// Перехватчик WebSocket: логируем открытие, закрытие, все исходящие и ключевые входящие пакеты
+setInterval(function() {
+  if (typeof socket !== "undefined" && socket && !socket._fullDiagHooked) {
+    socket._fullDiagHooked = true;
+    pushDevLog("WS", "Инициализация WebSocket -> " + (window.GAME_SERVER_URL || location.host));
+
+    const origSend = socket.send.bind(socket);
+    socket.send = function(data) {
+      try {
+        const parsed = JSON.parse(data);
+        if (parsed.type !== "state") {
+          pushDevLog("NET_OUT", parsed.type + " -> " + JSON.stringify(parsed).slice(0, 110));
+        }
+      } catch (e) {}
+      return origSend(data);
+    };
+
+    const origOpen = socket.onopen;
+    socket.onopen = function(ev) {
+      pushDevLog("WS_OPEN", "Соединение открыто! Отправка версии " + window.CLIENT_VERSION);
+      origSend(JSON.stringify({ type: "hello", version: window.CLIENT_VERSION }));
+      if (origOpen) origOpen.call(this, ev);
+    };
+
+    const origClose = socket.onclose;
+    socket.onclose = function(ev) {
+      pushDevLog("WS_CLOSE", "Соединение закрыто (code=" + ev.code + ")");
+      if (origClose) origClose.call(this, ev);
+    };
+
+    const origMsg = socket.onmessage;
+    socket.onmessage = function(ev) {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "serverInfo") {
+          window.SERVER_VERSION_REMOTE = msg.serverVersion || "?";
+          pushDevLog("VER", "Сервер ответил: версия " + window.SERVER_VERSION_REMOTE);
+        } else if (msg.type !== "mobsSync" && msg.type !== "update") {
+          pushDevLog("NET_IN", msg.type + " -> " + JSON.stringify(msg).slice(0, 110));
+        }
+      } catch (e) {}
+      if (origMsg) origMsg.call(this, ev);
+    };
+  }
+}, 250);
 
 window.runFullAssetAudit = function() {
   const report = [];
-  // 1. Проверка фона и его реальных пикселей
+  report.push("ВЕРСИЯ КЛИЕНТА: " + window.CLIENT_VERSION + " | СЕРВЕР: " + window.SERVER_VERSION_REMOTE);
   if (typeof bgImg !== "undefined") {
-    let px = "нет данных";
-    try {
-      const tc = document.createElement("canvas"); tc.width = 4; tc.height = 4;
-      const tctx = tc.getContext("2d"); tctx.drawImage(bgImg, 0, 0, 4, 4);
-      const d = tctx.getImageData(2, 2, 1, 1).data;
-      px = "rgba(" + d[0] + "," + d[1] + "," + d[2] + "," + d[3] + ")";
-    } catch (e) { px = "err:" + e.message; }
-    report.push("ФОН: " + bgImg.getAttribute("src") + " | OK=" + bgImg.complete + " | " + bgImg.naturalWidth + "x" + bgImg.naturalHeight + " | Пиксель=" + px);
+    report.push("ФОН: " + bgImg.getAttribute("src") + " | OK=" + bgImg.complete + " | " + bgImg.naturalWidth + "x" + bgImg.naturalHeight);
   }
-
-  // 2. Проверка всех 11 папок анимаций (44 кадра)
   if (typeof anims !== "undefined") {
     let okCount = 0, totalCount = 0;
-    const broken = [];
-    for (const [animName, frames] of Object.entries(anims)) {
+    for (const frames of Object.values(anims)) {
       if (!Array.isArray(frames)) continue;
-      frames.forEach((im, idx) => {
-        totalCount++;
-        if (im && im.complete && im.naturalWidth > 0) okCount++;
-        else broken.push(animName + "[" + (idx + 1) + "](" + (im ? im.getAttribute("src") : "null") + ")");
-      });
+      frames.forEach(im => { totalCount++; if (im && im.complete && im.naturalWidth > 0) okCount++; });
     }
-    report.push("СПРАЙТЫ АНИМАЦИЙ: загружено " + okCount + " из " + totalCount);
-    if (broken.length > 0) report.push("БИТЫЕ КАДРЫ: " + broken.join(", "));
+    report.push("СПРАЙТЫ: " + okCount + "/" + totalCount + " | МОБЫ: " + (typeof enemies !== "undefined" ? enemies.length : 0) + " | ВЕЩИ: " + (typeof worldItems !== "undefined" ? worldItems.length : 0));
   }
-
-  // 3. Проверка состояния героя, врагов и отрисовки холста
-  if (typeof hero !== "undefined") {
-    report.push("ГЕРОЙ: pos=(" + hero.gx + "," + hero.gy + ") dir=" + hero.dir + " frame=" + hero.frame + " moving=" + hero.moving);
-  }
-  if (typeof enemies !== "undefined") {
-    const aliveCnt = enemies.filter(e => e.alive).length;
-    report.push("МОБЫ: живых " + aliveCnt + "/" + enemies.length + " | удаленных игроков: " + (typeof remotePlayers !== "undefined" ? remotePlayers.size : 0));
-  }
-  try {
-    const cp = ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
-    report.push("ЦЕНТР ЭКРАНА: rgba(" + cp[0] + "," + cp[1] + "," + cp[2] + "," + cp[3] + ")");
-  } catch (e) {}
-
   return report;
 };
 
@@ -71,23 +115,31 @@ window.refreshDevPanel = function() {
   const auditLines = window.runFullAssetAudit();
 
   infoEl.innerHTML = [
-    "<b>Среда:</b> " + location.href + " | <b>WS:</b> " + wsState,
+    "<b>WS:</b> " + wsState + " (" + (window.GAME_SERVER_URL || "local") + ")",
     ...auditLines.map(l => l.replace(/^([^:]+):/, "<b>$1:</b>"))
   ].join("<br>");
 
   logEl.innerHTML = window._devLogs.length > 0
-    ? window._devLogs.slice().reverse().join("<br>")
-    : "<span style='color:#8b949e'>Ошибок JS и загрузки не зафиксировано</span>";
+    ? window._devLogs.slice(-35).reverse().join("<br>")
+    : "<span style='color:#8b949e'>Журнал событий пуст</span>";
+};
+
+window.sendLogToServer = function() {
+  const full = "--- AUDIT ---\n" + window.runFullAssetAudit().join("\n") + "\n--- EVENTS ---\n" + window._devLogs.join("\n");
+  if (typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "clientLog", logText: full }));
+    alert("Полный лог отправлен на сервер (файл client_debug.log)!");
+  } else {
+    alert("Нет связи с сервером для отправки лога!");
+  }
 };
 
 window.copyDevLog = function() {
-  const audit = window.runFullAssetAudit().join("\n");
-  const logsText = window._devLogs.join("\n");
-  const full = "--- FULL AUDIT ---\nURL: " + location.href + "\n" + audit + "\n--- ERRORS ---\n" + (logsText || "none");
+  const full = "--- AUDIT ---\n" + window.runFullAssetAudit().join("\n") + "\n--- EVENTS ---\n" + window._devLogs.join("\n");
   if (navigator.clipboard) {
-    navigator.clipboard.writeText(full).then(() => alert("Полный отчёт аудита скопирован!"));
+    navigator.clipboard.writeText(full).then(() => alert("Полный лог скопирован!"));
   } else {
-    prompt("Скопируйте отчёт:", full);
+    prompt("Скопируйте лог:", full);
   }
 };
 
@@ -101,16 +153,17 @@ function mountDevPanel() {
   wrap.id = "dev-panel-wrap";
   wrap.style.cssText = "margin:10px 0;border-top:1px solid #30363d;padding-top:8px;text-align:left;";
   wrap.innerHTML = `
-    <div style="font-size:11px;font-weight:bold;color:#ffe58f;margin-bottom:4px;">🔍 Аудит графики, анимаций и ошибок</div>
-    <div id="dev-sys-info" style="padding:6px;background:#0d1117;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:9px;color:#79c0ff;line-height:1.35;margin-bottom:5px;max-height:110px;overflow-y:auto;word-break:break-all;"></div>
-    <div id="dev-sys-logs" style="padding:6px;background:#090c10;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:9px;color:#ff7b72;max-height:60px;overflow-y:auto;line-height:1.3;word-break:break-all;"></div>
-    <div style="display:flex;gap:6px;margin-top:5px;">
-      <button type="button" onclick="refreshDevPanel()" style="flex:1;padding:5px;background:#21262d;border:1px solid #484f58;border-radius:6px;color:#c9d1d9;font-size:11px;">🔍 Проверить всё</button>
-      <button type="button" onclick="copyDevLog()" style="flex:1;padding:5px;background:#1f6feb;border:none;border-radius:6px;color:#fff;font-size:11px;">📋 Скопировать</button>
+    <div style="font-size:11px;font-weight:bold;color:#ffe58f;margin-bottom:4px;">🔍 Версия ${window.CLIENT_VERSION} и Журнал событий</div>
+    <div id="dev-sys-info" style="padding:6px;background:#0d1117;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:9px;color:#79c0ff;line-height:1.35;margin-bottom:5px;word-break:break-all;"></div>
+    <div id="dev-sys-logs" style="padding:6px;background:#090c10;border:1px solid #30363d;border-radius:6px;font-family:monospace;font-size:9px;color:#a5d6ff;max-height:105px;overflow-y:auto;line-height:1.3;word-break:break-all;"></div>
+    <div style="display:flex;gap:5px;margin-top:5px;">
+      <button type="button" onclick="refreshDevPanel()" style="flex:1;padding:5px;background:#21262d;border:1px solid #484f58;border-radius:6px;color:#c9d1d9;font-size:10px;">🔄 Обновить</button>
+      <button type="button" onclick="sendLogToServer()" style="flex:1;padding:5px;background:#238636;border:none;border-radius:6px;color:#fff;font-size:10px;font-weight:bold;">📤 На сервер</button>
+      <button type="button" onclick="copyDevLog()" style="flex:1;padding:5px;background:#1f6feb;border:none;border-radius:6px;color:#fff;font-size:10px;">📋 Копия</button>
     </div>
   `;
   backBtn.parentElement.insertBefore(wrap, backBtn);
   window.refreshDevPanel();
-  setInterval(window.refreshDevPanel, 1500);
+  setInterval(window.refreshDevPanel, 1200);
 }
 setInterval(mountDevPanel, 500);

@@ -1,3 +1,4 @@
+const SERVER_VERSION = "v1.4.0";
 const path = require("path");
 let customWallsSet = new Set();
 const http = require("http");
