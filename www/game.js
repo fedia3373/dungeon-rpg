@@ -2,6 +2,10 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d", { willReadFrequently: true });
 canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
+canvas.style.width = "100vw";
+canvas.style.height = "100vh";
+canvas.style.display = "block";
+setTimeout(() => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }, 350);
 
 const TILE_SIZE = 44;
 const OX = 0;
@@ -444,9 +448,11 @@ ctx.fillRect(bx, by, 40 * (c.hp / c.maxHp), 5);
 }
 function draw() {
   requestAnimationFrame(draw);
-  if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+  const cw = document.documentElement.clientWidth || window.innerWidth;
+  const ch = document.documentElement.clientHeight || window.innerHeight;
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
     if (typeof applyResponsiveLayout === "function") applyResponsiveLayout();
   }
 ctx.imageSmoothingEnabled = true;

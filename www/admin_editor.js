@@ -1,17 +1,20 @@
 window.isEditorMode = false;
-window.editorBrush = "wall"; // wall | mob | loot | erase
+window.editorBrush = "move";
 window.customWalls = new Set();
 
-// Применяем сохраненную карту с сервера (стены, мобы, предметы)
 window.applyMapData = function(md) {
   if (!md) return;
-  if (Array.isArray(md.walls)) {
-    window.customWalls = new Set(md.walls);
+  if (md.spawn && typeof md.spawn.gx === "number" && window.HERO_SPAWN) {
+    window.HERO_SPAWN.gx = md.spawn.gx;
+    window.HERO_SPAWN.gy = md.spawn.gy;
   }
+  if (Array.isArray(md.walls)) window.customWalls = new Set(md.walls);
   if (Array.isArray(md.mobs) && Array.isArray(enemies)) {
     enemies.length = 0;
     md.mobs.forEach((m, idx) => {
-      enemies.push(createEnemy(m.id || (idx + 1), m.gx, m.gy, m.hp || 60));
+      const en = createEnemy(m.id || (idx + 1), m.gx, m.gy, m.hp || 60);
+      en.spawnGx = m.gx; en.spawnGy = m.gy;
+      enemies.push(en);
     });
   }
   if (Array.isArray(md.items) && Array.isArray(worldItems)) {
@@ -20,39 +23,18 @@ window.applyMapData = function(md) {
   }
 };
 
-// Перехватываем проверку проходимости клетки, чтобы учитывать стены из редактора
 const _origIsBlocked = isBlocked;
 window.isBlocked = function(gx, gy) {
   if (window.customWalls.has(gx + "," + gy)) return true;
   return _origIsBlocked(gx, gy);
 };
 
-// Перехватываем входящие сообщения WebSocket для получения mapData при входе и обновлении
-const _origConn = connectToGameServer;
-window.connectToGameServer = function() {
-  _origConn();
-  if (socket) {
-    const prevOnMsg = socket.onmessage;
-    socket.onmessage = function(event) {
-      try {
-        const msg = JSON.parse(event.data);
-        if ((msg.type === "init" || msg.type === "mapUpdated") && msg.mapData) {
-          window.applyMapData(msg.mapData);
-        }
-      } catch (e) {}
-      if (prevOnMsg) prevOnMsg.call(this, event);
-    };
-  }
-};
-
-// В обычном режиме игры скрываем белую сетку; показываем сетку и красные стены только в Редакторе!
 const _origStrokeRect = ctx.strokeRect.bind(ctx);
 ctx.strokeRect = function(x, y, w, h) {
   if (!window.isEditorMode && ctx.strokeStyle === "rgba(255, 255, 255, 0.12)") return;
   return _origStrokeRect(x, y, w, h);
 };
 
-// Отрисовка пользовательских стен в режиме редактора
 const _origDrawObstacles = typeof drawAllObstacles === "function" ? drawAllObstacles : function() {};
 window.drawAllObstacles = function() {
   _origDrawObstacles();
@@ -70,23 +52,23 @@ window.drawAllObstacles = function() {
   }
 };
 
-// Плавающая панель инструментов редактора сверху экрана
 const edBar = document.createElement("div");
 edBar.id = "editor-toolbar";
 edBar.style.cssText = "display:none;position:fixed;top:48px;left:50%;transform:translateX(-50%);background:rgba(15,20,28,0.95);border:1.5px solid #d4af37;border-radius:10px;padding:6px 8px;z-index:55;gap:5px;flex-wrap:wrap;justify-content:center;max-width:95vw;box-shadow:0 4px 16px rgba(0,0,0,0.7);";
-edBar.innerHTML = `
-  <button type="button" id="br-wall" onclick="setEditorBrush('wall')" style="padding:5px 8px;border-radius:6px;border:1px solid #d4af37;background:#d4af37;color:#111;font-size:11px;font-weight:bold;">🧱 Стена</button>
-  <button type="button" id="br-mob" onclick="setEditorBrush('mob')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">👹 Моб</button>
-  <button type="button" id="br-loot" onclick="setEditorBrush('loot')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧪 Лут</button>
-  <button type="button" id="br-erase" onclick="setEditorBrush('erase')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧹 Ластик</button>
-  <button type="button" onclick="saveEditorMapToServer()" style="padding:5px 9px;border-radius:6px;border:none;background:#2ecc71;color:#fff;font-size:11px;font-weight:bold;">💾 Сохранить</button>
-  <button type="button" onclick="toggleEditorMode(false)" style="padding:5px 8px;border-radius:6px;border:none;background:#e74c3c;color:#fff;font-size:11px;font-weight:bold;">✖</button>
-`;
+edBar.innerHTML =
+  '<button type="button" id="br-move" onclick="setEditorBrush(\'move\')" style="padding:5px 8px;border-radius:6px;border:1px solid #d4af37;background:#d4af37;color:#111;font-size:11px;font-weight:bold;">⚡ Переход</button>' +
+  '<button type="button" id="br-wall" onclick="setEditorBrush(\'wall\')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧱 Стена</button>' +
+  '<button type="button" id="br-mob" onclick="setEditorBrush(\'mob\')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">👹 Моб</button>' +
+  '<button type="button" id="br-loot" onclick="setEditorBrush(\'loot\')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧪 Лут</button>' +
+  '<button type="button" id="br-spawn" onclick="setEditorBrush(\'spawn\')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">⛩️ Алтарь</button>' +
+  '<button type="button" id="br-erase" onclick="setEditorBrush(\'erase\')" style="padding:5px 8px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧹 Ластик</button>' +
+  '<button type="button" onclick="saveEditorMapToServer()" style="padding:5px 9px;border-radius:6px;border:none;background:#2ecc71;color:#fff;font-size:11px;font-weight:bold;">💾 Сохранить</button>' +
+  '<button type="button" onclick="toggleEditorMode(false)" style="padding:5px 8px;border-radius:6px;border:none;background:#e74c3c;color:#fff;font-size:11px;font-weight:bold;">✖</button>';
 document.body.appendChild(edBar);
 
 window.setEditorBrush = function(b) {
   window.editorBrush = b;
-  ["wall", "mob", "loot", "erase"].forEach(k => {
+  ["move", "wall", "mob", "loot", "spawn", "erase"].forEach(k => {
     const el = document.getElementById("br-" + k);
     if (el) {
       el.style.background = (k === b) ? "#d4af37" : "#1c222b";
@@ -96,6 +78,7 @@ window.setEditorBrush = function(b) {
 };
 
 window.toggleEditorMode = function(state) {
+  if (!state && window.isEditorMode && typeof saveEditorMapToServer === "function") saveEditorMapToServer();
   window.isEditorMode = state;
   edBar.style.display = state ? "flex" : "none";
   if (state && typeof closeAllModals === "function") closeAllModals();
@@ -106,19 +89,17 @@ window.toggleEditorMode = function(state) {
 
 window.saveEditorMapToServer = function() {
   const payload = {
+    spawn: window.HERO_SPAWN || { gx: 9, gy: 17 },
     walls: Array.from(window.customWalls),
-    mobs: enemies.map(e => ({ id: e.id, gx: e.gx, gy: e.gy, hp: e.maxHp })),
+    mobs: enemies.map(e => ({ id: e.id, gx: e.spawnGx || e.gx, gy: e.spawnGy || e.gy, hp: e.maxHp })),
     items: worldItems.filter(i => !i.collected).map(i => ({ gx: i.gx, gy: i.gy, icon: i.icon, name: i.name, type: i.type, val: i.val }))
   };
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify({ type: "saveMap", mapData: payload }));
-    if (typeof addChatLine === "function") addChatLine("", "✅ Карта отправлена и сохранена на сервере!", "#2ecc71");
-  } else {
-    alert("Нет связи с сервером для сохранения!");
+    if (typeof addChatLine === "function") addChatLine("", "✅ Карта, спавны и мобы сохранены!", "#2ecc71");
   }
 };
 
-// Обработка клика по клетке в режиме редактора
 canvas.addEventListener("touchstart", function(e) {
   if (!window.isEditorMode || isUiOpen || e.target !== canvas) return;
   e.stopImmediatePropagation();
@@ -130,12 +111,22 @@ canvas.addEventListener("touchstart", function(e) {
   if (cgx < 0 || cgx >= MAP_COLS || cgy < 0 || cgy >= MAP_ROWS) return;
 
   const key = cgx + "," + cgy;
-  if (window.editorBrush === "wall") {
+  if (window.editorBrush === "move") {
+    hero.gx = cgx; hero.gy = cgy;
+    hero.x = cgx * TILE_SIZE; hero.y = cgy * TILE_SIZE;
+    hero.targetGx = cgx; hero.targetGy = cgy;
+    hero.nextGx = cgx; hero.nextGy = cgy;
+    hero.path = new Array();
+    hero.moving = false;
+    hero.targetEnemy = null;
+  } else if (window.editorBrush === "wall") {
     if (window.customWalls.has(key)) window.customWalls.delete(key);
     else window.customWalls.add(key);
   } else if (window.editorBrush === "mob") {
     const newId = enemies.reduce((m, x) => Math.max(m, x.id), 0) + 1;
-    enemies.push(createEnemy(newId, cgx, cgy, 70));
+    const en = createEnemy(newId, cgx, cgy, 70);
+    en.spawnGx = cgx; en.spawnGy = cgy;
+    enemies.push(en);
   } else if (window.editorBrush === "loot") {
     const presets = [
       { icon: "🧪", name: "Зелье HP", type: "heal", val: 35 },
@@ -144,6 +135,8 @@ canvas.addEventListener("touchstart", function(e) {
     ];
     const p = presets[worldItems.length % presets.length];
     worldItems.push({ gx: cgx, gy: cgy, icon: p.icon, name: p.name, type: p.type, val: p.val, collected: false });
+  } else if (window.editorBrush === "spawn") {
+    window.HERO_SPAWN = { gx: cgx, gy: cgy };
   } else if (window.editorBrush === "erase") {
     window.customWalls.delete(key);
     for (let i = enemies.length - 1; i >= 0; i--) {
@@ -155,7 +148,6 @@ canvas.addEventListener("touchstart", function(e) {
   }
 }, true);
 
-// Встраиваем кнопку "👑 Админ-панель" в Настройки
 setInterval(function() {
   if (document.getElementById("admin-open-btn")) return;
   const btns = Array.from(document.querySelectorAll("button"));

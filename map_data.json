@@ -1,0 +1,74 @@
+{
+  "walls": [],
+  "mobs": [
+    {
+      "id": 1,
+      "gx": 8,
+      "gy": 4,
+      "hp": 70
+    }
+  ],
+  "items": [
+    {
+      "gx": 8,
+      "gy": 5,
+      "icon": "🧪",
+      "name": "Зелье HP",
+      "type": "heal",
+      "val": 30
+    },
+    {
+      "gx": 5,
+      "gy": 8,
+      "icon": "💰",
+      "name": "Золото",
+      "type": "gold",
+      "val": 50
+    },
+    {
+      "gx": 9,
+      "gy": 9,
+      "icon": "🧪",
+      "name": "Зелье HP",
+      "type": "heal",
+      "val": 30
+    },
+    {
+      "gx": 10,
+      "gy": 7,
+      "icon": "📜",
+      "name": "Свиток Ур.",
+      "type": "lvl",
+      "val": 1
+    },
+    {
+      "gx": 7,
+      "gy": 11,
+      "icon": "🗡️",
+      "name": "Клинок",
+      "type": "atk",
+      "val": 10
+    },
+    {
+      "gx": 7,
+      "gy": 6,
+      "icon": "⚔️",
+      "name": "Меч +8",
+      "type": "equip"
+    },
+    {
+      "gx": 8,
+      "gy": 14,
+      "icon": "🪖",
+      "name": "Шлем +20HP",
+      "type": "equip"
+    },
+    {
+      "gx": 11,
+      "gy": 14,
+      "icon": "💍",
+      "name": "Кольцо +5",
+      "type": "equip"
+    }
+  ]
+}

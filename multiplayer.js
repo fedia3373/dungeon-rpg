@@ -29,6 +29,15 @@ if (location.port === "8000" || location.hostname.includes("loca.lt")) {
 
 function applyServerMobs(serverMobs) {
   if (!Array.isArray(serverMobs) || !Array.isArray(enemies)) return;
+  const srvIds = new Set(serverMobs.map(m => m.id));
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    if (!srvIds.has(enemies[i].id)) enemies.splice(i, 1);
+  }
+  serverMobs.forEach(sm => {
+    if (!enemies.find(e => e.id === sm.id) && typeof createEnemy === "function") {
+      enemies.push(createEnemy(sm.id, sm.gx, sm.gy, sm.maxHp || 60));
+    }
+  });
   for (let i = 0; i < serverMobs.length; i++) {
     const sm = serverMobs.at(i);
     const local = enemies.find(e => e.id === sm.id);
@@ -71,7 +80,10 @@ function connectToGameServer() {
           const p = msg.players.at(i);
           if (p.id !== myPlayerId) remotePlayers.set(p.id, p);
         }
+        if (msg.mapData && typeof applyMapData === "function") applyMapData(msg.mapData);
         if (msg.mobs) applyServerMobs(msg.mobs);
+      } else if (msg.type === "mapUpdated") {
+        if (msg.mapData && typeof applyMapData === "function") applyMapData(msg.mapData);
       } else if (msg.type === "join" || msg.type === "update") {
         if (msg.player && msg.player.id !== myPlayerId) {
           let ex = remotePlayers.get(msg.player.id);
@@ -124,6 +136,12 @@ document.getElementById("enter-game-btn").onclick = async function() {
   updateStatusBar();
   loginModal.style.display = "none";
   isUiOpen = false;
+  [150, 400].forEach(ms => setTimeout(() => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    if (typeof changeZoom === "function") { changeZoom(0.05); setTimeout(() => changeZoom(-0.05), 80); }
+    if (typeof applyResponsiveLayout === "function") applyResponsiveLayout();
+  }, ms));
   connectToGameServer();
 };
 

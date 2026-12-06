@@ -1,12 +1,14 @@
+const path = require("path");
+let customWallsSet = new Set();
 const http = require("http");
 const fs = require("fs");
 let savedMapData = null;
 const mapFile = path.join(__dirname, "map_data.json");
 if (fs.existsSync(mapFile)) {
-  try { savedMapData = JSON.parse(fs.readFileSync(mapFile, "utf8")); } catch (e) {}
+  try { savedMapData = JSON.parse(fs.readFileSync(mapFile, "utf8"));
+    if (Array.isArray(savedMapData.walls)) customWallsSet = new Set(savedMapData.walls); } catch (e) {}
 }
 
-const path = require("path");
 const WebSocket = require("ws");
 
 const PORT = 8000;
@@ -62,6 +64,7 @@ const obstacles = [
 ];
 
 function isBlockedServer(gx, gy) {
+  if (customWallsSet.has(gx + "," + gy)) return true;
   if (gx <= 0 || gx >= MAP_COLS - 1 || gy <= 2 || gy >= MAP_ROWS - 2) return true;
   if ((gx === 1 || gx === MAP_COLS - 2) && (gy === 3 || gy === MAP_ROWS - 3)) return true;
   for (let i = 0; i < obstacles.length; i++) {
@@ -121,6 +124,18 @@ const sharedMobs = [
   { id: 3, spawnGx: 10, spawnGy: 4, gx: 10, gy: 4, x: 10 * TILE_SIZE, y: 4 * TILE_SIZE, nextGx: 10, nextGy: 4, hp: 80, maxHp: 80, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 },
   { id: 4, spawnGx: 11, spawnGy: 4, gx: 11, gy: 4, x: 11 * TILE_SIZE, y: 4 * TILE_SIZE, nextGx: 11, nextGy: 4, hp: 60, maxHp: 60, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 }
 ];
+
+if (savedMapData && Array.isArray(savedMapData.mobs)) {
+  sharedMobs.length = 0;
+  savedMapData.mobs.forEach((mb, idx) => {
+    sharedMobs.push({
+      id: mb.id || (idx + 1), spawnGx: mb.gx, spawnGy: mb.gy, gx: mb.gx, gy: mb.gy,
+      x: mb.gx * TILE_SIZE, y: mb.gy * TILE_SIZE, nextGx: mb.gx, nextGy: mb.gy,
+      hp: mb.hp || 60, maxHp: mb.hp || 60, alive: true, dir: 0, lastFlip: false,
+      moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6
+    });
+  });
+}
 
 function broadcast(dataObj, excludeWs) {
   const msg = JSON.stringify(dataObj);
@@ -253,20 +268,23 @@ wss.on("connection", (ws) => {
         broadcast({ type: "update", player: p }, ws);
       } else if (msg.type === "saveMap" && msg.mapData) {
         savedMapData = msg.mapData;
+        customWallsSet = new Set(Array.isArray(savedMapData.walls) ? savedMapData.walls : []);
         fs.writeFileSync(mapFile, JSON.stringify(savedMapData, null, 2));
-        if (Array.isArray(savedMapData.mobs) && savedMapData.mobs.length > 0) {
-          mobs.length = 0;
-          savedMapData.mobs.forEach((m, idx) => {
-            mobs.push({
-              id: m.id || (idx + 1), gx: m.gx, gy: m.gy, x: m.gx * 44, y: m.gy * 44,
-              nextGx: m.gx, nextGy: m.gy, hp: m.hp || 60, maxHp: m.hp || 60,
+        if (Array.isArray(savedMapData.mobs)) {
+          sharedMobs.length = 0;
+          savedMapData.mobs.forEach((mb, idx) => {
+            sharedMobs.push({
+              id: mb.id || (idx + 1), spawnGx: mb.gx, spawnGy: mb.gy, gx: mb.gx, gy: mb.gy,
+              x: mb.gx * TILE_SIZE, y: mb.gy * TILE_SIZE, nextGx: mb.gx, nextGy: mb.gy,
+              hp: mb.hp || 60, maxHp: mb.hp || 60, dmg: mb.dmg || 4,
               alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false,
-              spawnGx: m.gx, spawnGy: m.gy, respawnTimer: 0, atkCooldown: 0
+              atkTimer: 0, respawnTimer: 0, speed: mb.speed || 3.6
             });
           });
         }
         broadcast({ type: "mapUpdated", mapData: savedMapData });
-        console.log("Карта сохранена в map_data.json!");
+        broadcast({ type: "mobsSync", mobs: sharedMobs });
+        console.log("Карта сохранена! Стены:", customWallsSet.size, "Мобы:", sharedMobs.length);
       } else if (msg.type === "state") {
         Object.assign(p, msg.state); p.lastSeen = Date.now();
         broadcast({ type: "update", player: p }, ws);
