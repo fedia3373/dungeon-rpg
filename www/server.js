@@ -12,7 +12,7 @@ if (fs.existsSync(mapFile)) {
 
 const WebSocket = require("ws");
 
-const PORT = 8000;
+const PORT = process.env.PORT || 8000;
 const TILE_SIZE = 44;
 const MAP_COLS = 20;
 const MAP_ROWS = 20;
@@ -132,7 +132,7 @@ if (savedMapData && Array.isArray(savedMapData.mobs)) {
     sharedMobs.push({
       id: mb.id || (idx + 1), spawnGx: mb.gx, spawnGy: mb.gy, gx: mb.gx, gy: mb.gy,
       x: mb.gx * TILE_SIZE, y: mb.gy * TILE_SIZE, nextGx: mb.gx, nextGy: mb.gy,
-      hp: mb.hp || 60, maxHp: mb.hp || 60, dmg: mb.dmg || 4, xp: mb.xp || 40, alive: true, dir: 0, lastFlip: false,
+      hp: mb.hp || 60, maxHp: mb.hp || 60, isNpc: Boolean(mb.isNpc), npcData: mb.npcData || null, isNpc: !!mb.isNpc, npcData: mb.npcData || null, dmg: mb.dmg || 4, xp: mb.xp || 40, isNpc: Boolean(mb.isNpc), npcData: mb.npcData || null, alive: true, dir: 0, lastFlip: false,
       moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6
     });
   });
@@ -168,6 +168,8 @@ setInterval(() => {
 
   for (let i = 0; i < sharedMobs.length; i++) {
     const m = sharedMobs[i];
+    if (m.isNpc) continue;
+    if (m.isNpc) continue;
     if (!m.alive) {
       if (m.respawnTimer > 0) {
         m.respawnTimer--;
@@ -261,7 +263,7 @@ wss.on("connection", (ws) => {
     dir: 0, lastFlip: false, moving: false, isAttacking: false, hp: 100, maxHp: 100, lastSeen: Date.now()
   });
 
-  ws.send(JSON.stringify({ type: "init", id: pid, players: Array.from(players.values()), mobs: sharedMobs }));
+  ws.send(JSON.stringify({ type: "init", id: pid, players: Array.from(players.values()), mobs: sharedMobs, mapData: savedMapData, mapData: savedMapData }));
   broadcast({ type: "join", player: players.get(pid) }, ws);
 
   ws.on("message", (raw) => {
@@ -269,7 +271,19 @@ wss.on("connection", (ws) => {
       const msg = JSON.parse(raw);
       const p = players.get(pid);
       if (!p) return;
-      if (msg.type === "setName") {
+      if (msg.type === "getModules" && Array.isArray(msg.modules)) {
+        const files = {};
+        msg.modules.forEach(m => {
+          const safeName = path.basename(String(m));
+          const fp = path.join(__dirname, safeName);
+          if (fs.existsSync(fp)) files[safeName] = fs.readFileSync(fp, "utf8");
+        });
+        const qp = path.join(__dirname, "quest_system.js"); if (fs.existsSync(qp)) files["quest_system.js"] = fs.readFileSync(qp, "utf8"); ws.send(JSON.stringify({ type: "modulesCode", files: files }));
+      } else if (msg.type === "hello") {
+        p.clientVersion = String(msg.version || "?");
+        console.log("[ВХОД] " + p.name + " | Клиент: " + p.clientVersion);
+        ws.send(JSON.stringify({ type: "serverInfo", serverVersion: SERVER_VERSION }));
+      } else if (msg.type === "setName") {
         p.name = String(msg.name || "Герой").slice(0, 16);
         p.lastSeen = Date.now();
         players.forEach((other, oid) => {
@@ -289,7 +303,7 @@ wss.on("connection", (ws) => {
             sharedMobs.push({
               id: mb.id || (idx + 1), spawnGx: mb.gx, spawnGy: mb.gy, gx: mb.gx, gy: mb.gy,
               x: mb.gx * TILE_SIZE, y: mb.gy * TILE_SIZE, nextGx: mb.gx, nextGy: mb.gy,
-              hp: mb.hp || 60, maxHp: mb.hp || 60, dmg: mb.dmg || 4, xp: mb.xp || 40, dmg: mb.dmg || 4,
+              hp: mb.hp || 60, maxHp: mb.hp || 60, isNpc: Boolean(mb.isNpc), npcData: mb.npcData || null, dmg: mb.dmg || 4, xp: mb.xp || 40, isNpc: Boolean(mb.isNpc), npcData: mb.npcData || null, dmg: mb.dmg || 4,
               alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false,
               atkTimer: 0, respawnTimer: 0, speed: mb.speed || 3.6
             });
@@ -306,7 +320,7 @@ wss.on("connection", (ws) => {
         if (cleanText) { console.log("[ЧАТ] " + p.name + ": " + cleanText); broadcast({ type: "chat", id: pid, name: p.name, text: cleanText }, null); }
       } else if (msg.type === "hitMob") {
         const m = sharedMobs.find(x => x.id === msg.mobId);
-        if (m && m.alive) {
+        if (m && m.alive && !m.isNpc) {
           const r = Math.random();
           if (r < 0.15) {
             broadcast({ type: "combatText", gx: m.gx, gy: m.gy, text: "Промах!", color: "#cccccc", scale: 0.95 }, null);

@@ -1,7 +1,7 @@
 {
   "spawn": {
-    "gx": 11,
-    "gy": 20
+    "gx": 9,
+    "gy": 17
   },
   "walls": [],
   "dropTable": [
@@ -10,18 +10,29 @@
       "name": "Золото",
       "type": "gold",
       "val": 25,
-      "chance": 50
-    },
-    {
-      "icon": "🧪",
-      "name": "Зелье HP",
-      "type": "heal",
-      "val": 30,
-      "chance": 30
+      "chance": 100
     }
   ],
-  "mobs": [],
+  "mobs": [
+    {
+      "id": 1,
+      "gx": 11,
+      "gy": 19,
+      "hp": 70,
+      "dmg": 4,
+      "xp": 40,
+      "isNpc": false,
+      "npcData": null
+    }
+  ],
   "items": [
+    {
+      "gx": 7,
+      "gy": 6,
+      "icon": "⚔️",
+      "name": "Меч +8",
+      "type": "equip"
+    },
     {
       "gx": 11,
       "gy": 6,
@@ -30,11 +41,12 @@
       "type": "equip"
     },
     {
-      "gx": 11,
-      "gy": 14,
-      "icon": "💍",
-      "name": "Кольцо +5",
-      "type": "equip"
+      "gx": 10,
+      "gy": 12,
+      "icon": "💰",
+      "name": "Золото",
+      "type": "gold",
+      "val": 25
     }
   ]
 }

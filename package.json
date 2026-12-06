@@ -1,15 +1,11 @@
 {
-  "name": "my_game",
-  "version": "1.0.0",
-  "description": "",
-  "main": "astar.js",
+  "name": "dungeon-rpg",
+  "version": "1.4.0",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js"
   },
-  "keywords": [],
-  "type": "commonjs",
   "dependencies": {
-    "localtunnel": "^2.0.2",
     "ws": "^8.23.1"
   }
 }

@@ -35,6 +35,7 @@ function addChatLine(author, text, color) {
   chatLog.scrollTop = chatLog.scrollHeight;
 }
 
+window.addChatLine = addChatLine;
 addChatLine("", "Добро пожаловать в онлайн-чат!", "#9aa5b1");
 
 function sendChatMessage() {

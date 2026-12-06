@@ -62,13 +62,13 @@ bgImg.onload = function() {
     it.gy = Math.min(it.gy, MAP_ROWS - 2);
   }
 };
-bgImg.src = "img/bg.jpg";
+bgImg.src = "assets/bg.jpg?v=46";
 
 function loadAnim(folder) {
   const arr = new Array();
   for (let i = 1; i <= 4; i++) {
     const img = new Image();
-    img.src = "img/" + folder + "/" + i + ".jpg";
+    img.src = "assets/" + folder + "/" + i + ".jpg";
     arr.push(img);
   }
   return arr;
@@ -174,7 +174,7 @@ function isBlocked(gx, gy) {
   if (gy >= MAP_ROWS - 2) return true;
   // Выступающие колонны по бокам у верхних и нижних углов
   if ((gx === 1 || gx === MAP_COLS - 2) && (gy === 3 || gy === MAP_ROWS - 3)) return true;
-    if (hasObstacle(gx, gy)) return true;
+    if (typeof hasObstacle === "function" && hasObstacle(gx, gy)) return true;
   return false;
 }
 
@@ -488,7 +488,7 @@ ctx.strokeStyle = "#ffd700";
 ctx.lineWidth = 2;
 ctx.strokeRect(OX + hero.targetGx * TILE_SIZE + 2, OY + hero.targetGy * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4);
 }
-drawAllObstacles();
+if (typeof drawAllObstacles === "function") drawAllObstacles();
   const list = new Array(hero);
 for (let i = 0; i < enemies.length; i++) {
 if (enemies.at(i).alive) list.push(enemies.at(i));
@@ -538,7 +538,7 @@ window._screenMode = localStorage.getItem("rpg_screen_mode") || "auto";
 
 window.applyResponsiveLayout = function() {
   const isPortrait = window.innerHeight > window.innerWidth;
-  const chatBox = document.getElementById("chat-box");
+  const chatBox = document.getElementById("online-chat-box");
   const bottomBar = document.querySelector(".bottom-bar") || document.getElementById("bottom-bar");
   if (chatBox) {
     if (isPortrait) {
@@ -591,3 +591,6 @@ setTimeout(function() {
     backBtn.parentElement.insertBefore(ob, backBtn);
   }
 }, 600);
+
+window.addEventListener("resize", window.applyResponsiveLayout);
+window.addEventListener("orientationchange", () => setTimeout(window.applyResponsiveLayout, 250));
