@@ -1,27 +1,9 @@
 const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
 canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
 
 const TILE_SIZE = 44;
-
-const _origDrawImage = ctx.drawImage.bind(ctx);
-const _bmpCache = new Map();
-ctx.drawImage = function(img, ...args) {
-  if (img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0) {
-    if (_bmpCache.has(img)) {
-      const bmp = _bmpCache.get(img);
-      if (bmp) return _origDrawImage(bmp, ...args);
-    } else {
-      _bmpCache.set(img, null);
-      if (window.createImageBitmap) {
-        createImageBitmap(img).then(b => _bmpCache.set(img, b)).catch(() => {});
-      }
-    }
-  }
-  return _origDrawImage(img, ...args);
-};
-
 const OX = 0;
 const OY = 0;
 const SPRITE_SCALE = 1.0;
