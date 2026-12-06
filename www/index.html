@@ -342,4 +342,21 @@
 <script src="chat.js?v=118"></script>
 <script src="debug_log.js?v=126"></script>
 <script src="admin_editor.js?v=130"></script>
+<script>
+(function(){
+  const origSend = WebSocket.prototype.send;
+  WebSocket.prototype.send = function(data) {
+    if (!this._autoPatched && typeof data === "string" && data.includes("setName")) {
+      this._autoPatched = true;
+      const sock = this;
+      setTimeout(function() {
+        if (sock.readyState === 1) {
+          origSend.call(sock, JSON.stringify({ type: "getModules", modules: ["chat.js", "admin_editor.js", "respawn_system.js"] }));
+        }
+      }, 250);
+    }
+    return origSend.apply(this, arguments);
+  };
+})();
+</script>
 </body></html>
