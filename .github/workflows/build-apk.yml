@@ -28,7 +28,7 @@ jobs:
           sed -i 's/\.jpg/\.png/g' www/*.js www/*.html
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
-          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="fullSensor"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
           keytool -genkey -v -keystore my-game.keystore -alias mygame -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=DungeonRPG, OU=Dev, O=MyGame, L=City, S=State, C=RU"

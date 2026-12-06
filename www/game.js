@@ -444,6 +444,11 @@ ctx.fillRect(bx, by, 40 * (c.hp / c.maxHp), 5);
 }
 function draw() {
   requestAnimationFrame(draw);
+  if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    if (typeof applyResponsiveLayout === "function") applyResponsiveLayout();
+  }
 ctx.imageSmoothingEnabled = true;
 ctx.fillStyle = "#14181d";
 ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -533,3 +538,61 @@ ctx.drawImage = function(img, ...args) {
   if (img && img._safeCanvas) return _safeDrawOrig(img._safeCanvas, ...args);
   return _safeDrawOrig(img, ...args);
 };
+
+window._screenMode = localStorage.getItem("rpg_screen_mode") || "auto";
+
+window.applyResponsiveLayout = function() {
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const chatBox = document.getElementById("chat-box");
+  const bottomBar = document.querySelector(".bottom-bar") || document.getElementById("bottom-bar");
+  if (chatBox) {
+    if (isPortrait) {
+      chatBox.style.width = "calc(100% - 24px)";
+      chatBox.style.maxWidth = "340px";
+      chatBox.style.bottom = "68px";
+      chatBox.style.left = "12px";
+    } else {
+      chatBox.style.width = "260px";
+      chatBox.style.maxWidth = "260px";
+      chatBox.style.bottom = "62px";
+      chatBox.style.left = "12px";
+    }
+  }
+  document.querySelectorAll(".bottom-btn, .nav-btn").forEach(btn => {
+    btn.style.padding = isPortrait ? "7px 8px" : "8px 14px";
+    btn.style.fontSize = isPortrait ? "12px" : "13px";
+  });
+};
+
+window.cycleScreenOrientation = async function() {
+  const modes = ["auto", "portrait", "landscape"];
+  const next = modes[(modes.indexOf(window._screenMode) + 1) % modes.length];
+  window._screenMode = next;
+  localStorage.setItem("rpg_screen_mode", next);
+  const btn = document.getElementById("orient-toggle-btn");
+  const labels = { auto: "🔄 Экран: Автоповорот", portrait: "📱 Экран: Портретный", landscape: "🖥️ Экран: Альбомный" };
+  if (btn) btn.innerText = labels[next];
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      if (next === "auto") screen.orientation.unlock();
+      else await screen.orientation.lock(next);
+    }
+  } catch (e) {}
+  setTimeout(window.applyResponsiveLayout, 150);
+};
+
+setTimeout(function() {
+  window.applyResponsiveLayout();
+  const btns = Array.from(document.querySelectorAll("button"));
+  const backBtn = btns.find(b => b.textContent && b.textContent.includes("Назад в меню"));
+  if (backBtn && backBtn.parentElement && !document.getElementById("orient-toggle-btn")) {
+    const ob = document.createElement("button");
+    ob.id = "orient-toggle-btn";
+    ob.type = "button";
+    const labels = { auto: "🔄 Экран: Автоповорот", portrait: "📱 Экран: Портретный", landscape: "🖥️ Экран: Альбомный" };
+    ob.innerText = labels[window._screenMode] || labels.auto;
+    ob.style.cssText = "width:100%;padding:8px;margin-top:8px;background:#2b323c;border:1px solid #d4af37;border-radius:8px;color:#ffe58f;font-size:13px;font-weight:bold;cursor:pointer;";
+    ob.onclick = window.cycleScreenOrientation;
+    backBtn.parentElement.insertBefore(ob, backBtn);
+  }
+}, 600);
