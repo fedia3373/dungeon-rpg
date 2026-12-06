@@ -27,7 +27,7 @@ window.applyMapData = function(md) {
     md.mobs.forEach((m, idx) => {
       const en = createEnemy(m.id || (idx + 1), m.gx, m.gy, m.hp || 60);
       en.spawnGx = m.gx; en.spawnGy = m.gy;
-      en.dmg = m.dmg || 4; en.xp = m.xp || 40;
+      en.dmg = m.dmg || 4; en.xp = m.xp || 40; en.scale = m.scale || 1; en.mobName = m.mobName || "";
       en.isNpc = Boolean(m.isNpc);
       en.npcData = m.npcData || null;
       enemies.push(en);
@@ -129,7 +129,7 @@ charModal.innerHTML =
         '<option value="npc">🧙 Нейтральный NPC (квестовый)</option>' +
       '</select>' +
     '</label>' +
-    '<div id="ed-enemy-fields" style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px;display:flex;gap:6px;margin-bottom:10px;">' +
+    '<div style="display:flex;gap:6px;margin-bottom:6px;"><label style="flex:1;">Размер модели:<select id="ed-char-scale" style="width:100%;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="1">Обычный (1.0x)</option><option value="1.2">Крупный (1.2x)</option><option value="1.4">Босс (1.4x)</option></select></label></div><div id="ed-enemy-fields" style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px;display:flex;gap:6px;margin-bottom:10px;">' +
       '<label style="flex:1;">HP:<input id="ed-mob-hp" type="number" value="70" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
       '<label style="flex:1;">Урон:<input id="ed-mob-dmg" type="number" value="4" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
       '<label style="flex:1;">XP:<input id="ed-mob-xp" type="number" value="40" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
@@ -247,6 +247,7 @@ window.confirmSpawnCharacter = function() {
     en.spawnGx = cgx; en.spawnGy = cgy;
     en.dmg = p.dmg;
     en.xp = p.xp;
+    en.scale = Number(document.getElementById("ed-char-scale")?.value) || 1;
     en.isNpc = isNpc;
     if (isNpc) {
       en.npcData = {
@@ -347,7 +348,7 @@ window.saveEditorMapToServer = function() {
     dropTable: window.serverDropTable || [],
     mobs: enemies.map(e => ({
       id: e.id, gx: e.spawnGx || e.gx, gy: e.spawnGy || e.gy,
-      hp: e.maxHp, dmg: e.dmg || 4, xp: e.xp || 40,
+      hp: e.maxHp, dmg: e.dmg || 4, xp: e.xp || 40, scale: e.scale || 1, mobName: e.mobName || "",
       isNpc: Boolean(e.isNpc), npcData: e.npcData || null
     })),
     items: worldItems.filter(i => !i.collected).map(i => ({ gx: i.gx, gy: i.gy, icon: i.icon, name: i.name, type: i.type, val: i.val }))
@@ -388,9 +389,7 @@ window.handleEditorCanvasTap = function(e) {
     window.HERO_SPAWN = { gx: cgx, gy: cgy };
   } else if (window.editorBrush === "erase") {
     window.customWalls.delete(key);
-    for (let i = enemies.length - 1; i >= 0; i--) {
-      if (Math.abs(cgx - enemies[i].gx) <= 1 && (cgy === enemies[i].gy || cgy === enemies[i].gy - 1)) enemies.splice(i, 1);
-    }
+    for (let i = enemies.length - 1; i >= 0; i--) { if (cgx === enemies[i].gx && cgy === enemies[i].gy) enemies.splice(i, 1); }
     for (let i = worldItems.length - 1; i >= 0; i--) {
       if (worldItems[i].gx === cgx && worldItems[i].gy === cgy) worldItems.splice(i, 1);
     }

@@ -11,67 +11,76 @@
     try { localStorage.setItem("rpg_active_quests", JSON.stringify(window.activeQuests)); } catch (e) {}
   }
 
-  if (!ctx._npcStrokeHooked) {
-    ctx._npcStrokeHooked = true;
-    const prevStroke = ctx.strokeRect.bind(ctx);
-    ctx.strokeRect = function(x, y, w, h) {
-      if (ctx.strokeStyle === "rgba(231, 76, 60, 0.7)" || ctx.strokeStyle === "#ff3b30") {
-        const gx = Math.round((x - 2 - OX) / TILE_SIZE);
-        const gy = Math.round((y - 2 - OY) / TILE_SIZE);
-        const isNeutral = Array.isArray(enemies) && enemies.some(e => e.alive && e.isNpc && e.gx === gx && e.gy === gy);
-        if (isNeutral) {
-          ctx.strokeStyle = "rgba(46, 204, 113, 0.9)";
+  if (typeof window.updateSingleEnemy === "function" && !window.updateSingleEnemy._npcWrapped) {
+    const origUpdateEnemy = window.updateSingleEnemy;
+    const wrappedUpdate = function(en) {
+      if (en && en.isNpc) {
+        en.alive = true;
+        en.hp = en.maxHp || 9999;
+        en.moving = false;
+        en.isAttacking = false;
+        en.dir = 0;
+        if (typeof en.spawnGx === "number") {
+          en.gx = en.spawnGx;
+          en.gy = en.spawnGy;
+          en.x = en.spawnGx * TILE_SIZE;
+          en.y = en.spawnGy * TILE_SIZE;
         }
+        return;
       }
-      return prevStroke(x, y, w, h);
+      return origUpdateEnemy(en);
     };
+    wrappedUpdate._npcWrapped = true;
+    window.updateSingleEnemy = wrappedUpdate;
   }
 
-  function drawNpcLabelsOverChars() {
-    if (!Array.isArray(enemies)) return;
-    for (let i = 0; i < enemies.length; i++) {
-      const en = enemies[i];
-      if (!en.alive || !en.isNpc) continue;
-      const info = en.npcData || { questId: "q_" + en.id, name: "NPC", goalCount: 3 };
-      const qid = info.questId || ("q_" + en.id);
-      const tx = en.x + OX + TILE_SIZE / 2;
-      const ty = en.y + OY - 12;
+  if (typeof window.drawChar === "function" && !window.drawChar._npcWrapped) {
+    const origDrawChar = window.drawChar;
+    const wrappedDrawChar = function(c) {
+      if (c && c.isNpc) {
+        const prevIsEnemy = c.isEnemy;
+        c.isEnemy = false;
+        c.targetGx = c.gx;
+        c.targetGy = c.gy;
+        c.moving = false;
+        c.isAttacking = false;
+        origDrawChar(c);
+        c.isEnemy = prevIsEnemy;
 
-      ctx.save();
-      ctx.font = "bold 11px sans-serif";
-      ctx.textAlign = "center";
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(0,0,0,0.9)";
-      ctx.strokeText("🧙 " + (info.name || "NPC"), tx, ty);
-      ctx.fillStyle = "#ffe58f";
-      ctx.fillText("🧙 " + (info.name || "NPC"), tx, ty);
+        const info = c.npcData || { questId: "q_" + c.id, name: "NPC", goalCount: 3 };
+        const qid = info.questId || ("q_" + c.id);
+        let h = TILE_SIZE * 1.6;
+        if (typeof anims !== "undefined" && anims.idle && anims.idle[0] && anims.idle[0].naturalHeight > 0) {
+          h = anims.idle[0].naturalHeight * (typeof SPRITE_SCALE !== "undefined" ? SPRITE_SCALE : 1);
+        }
+        const tx = c.x + OX + TILE_SIZE / 2;
+        const ty = c.y + OY + TILE_SIZE - h - 10;
 
-      const st = window.activeQuests[qid];
-      const mark = (st && st.status === "completed") ? "" : (st && st.status === "active" ? "?" : "!");
-      if (mark) {
-        ctx.font = "bold 16px sans-serif";
-        ctx.strokeText(mark, tx, ty - 15);
-        ctx.fillStyle = (st && (st.progress || 0) >= (info.goalCount || 1)) ? "#2ecc71" : "#ffd700";
-        ctx.fillText(mark, tx, ty - 15);
+        ctx.save();
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(0,0,0,0.9)";
+        ctx.strokeText("🧙 " + (info.name || "NPC"), tx, ty);
+        ctx.fillStyle = "#ffe58f";
+        ctx.fillText("🧙 " + (info.name || "NPC"), tx, ty);
+
+        const st = window.activeQuests[qid];
+        const mark = (st && st.status === "completed") ? "" : (st && st.status === "active" ? "?" : "!");
+        if (mark) {
+          ctx.font = "bold 16px sans-serif";
+          ctx.strokeText(mark, tx, ty - 14);
+          ctx.fillStyle = (st && (st.progress || 0) >= (info.goalCount || 1)) ? "#2ecc71" : "#ffd700";
+          ctx.fillText(mark, tx, ty - 14);
+        }
+        ctx.restore();
+        return;
       }
-      ctx.restore();
-    }
-  }
-
-  function hookDrawAllObstaclesForNpcLabels() {
-    if (typeof window.drawAllObstacles === "function" && !window.drawAllObstacles._npcLabelWrapped) {
-      const prevObs = window.drawAllObstacles;
-      const wrapped = function() {
-        prevObs();
-        drawNpcLabelsOverChars();
-      };
-      wrapped._npcLabelWrapped = true;
-      window.drawAllObstacles = wrapped;
-    }
-  }
-  hookDrawAllObstaclesForNpcLabels();
-  if (!window._npcLabelWatcher) {
-    window._npcLabelWatcher = setInterval(hookDrawAllObstaclesForNpcLabels, 400);
+      return origDrawChar(c);
+    };
+    wrappedDrawChar._npcWrapped = true;
+    window.drawChar = wrappedDrawChar;
   }
   document.getElementById("npc-dialog-modal")?.remove();
   const dlg = document.createElement("div");
@@ -161,23 +170,25 @@
     isUiOpen = true;
   };
 
+  window.handleNpcTap = function(e) {
+    if (window.isEditorMode || isUiOpen || e.target !== canvas) return;
+    const t = e.touches.item(0);
+    const wx = (t.clientX - canvas.width / 2) / ZOOM + (hero.x + OX + TILE_SIZE / 2);
+    const wy = (t.clientY - canvas.height / 2) / ZOOM + (hero.y + OY + TILE_SIZE / 2);
+    const cgx = Math.floor(wx / TILE_SIZE);
+    const cgy = Math.floor(wy / TILE_SIZE);
+
+    const npcChar = Array.isArray(enemies) && enemies.find(en => en.alive && en.isNpc && cgx === en.gx && cgy === en.gy);
+    if (npcChar) {
+      e.stopImmediatePropagation();
+      hero.targetEnemy = null;
+      window.openNpcDialog(npcChar);
+    }
+  };
+
   if (window._npcTapBound === undefined) {
     window._npcTapBound = true;
-    canvas.addEventListener("touchstart", function(e) {
-      if (window.isEditorMode || isUiOpen || e.target !== canvas) return;
-      const t = e.touches.item(0);
-      const wx = (t.clientX - canvas.width / 2) / ZOOM + (hero.x + OX + TILE_SIZE / 2);
-      const wy = (t.clientY - canvas.height / 2) / ZOOM + (hero.y + OY + TILE_SIZE / 2);
-      const cgx = Math.floor(wx / TILE_SIZE);
-      const cgy = Math.floor(wy / TILE_SIZE);
-
-      const npcChar = Array.isArray(enemies) && enemies.find(en => en.alive && en.isNpc && Math.abs(cgx - en.gx) <= 1 && (cgy === en.gy || cgy === en.gy - 1));
-      if (npcChar) {
-        e.stopImmediatePropagation();
-        hero.targetEnemy = null;
-        window.openNpcDialog(npcChar);
-      }
-    }, true);
+    canvas.addEventListener("touchstart", function(e) { if (window.handleNpcTap) window.handleNpcTap(e); }, true);
   }
 
   function advanceQuestProgress(qType) {
@@ -225,77 +236,49 @@
     }, 300);
   }
 
-  setInterval(function() {
-    if (!Array.isArray(enemies)) return;
-    for (let i = 0; i < enemies.length; i++) {
-      const en = enemies[i];
-      if (en && en.isNpc) {
-        en.alive = true;
-        en.hp = en.maxHp || 9999;
-        en.moving = false;
-        en.state = "idle";
-        if (typeof en.spawnGx === "number") {
-          en.gx = en.spawnGx;
-          en.gy = en.spawnGy;
-          en.x = en.spawnGx * TILE_SIZE;
-          en.y = en.spawnGy * TILE_SIZE;
-        }
-      }
-    }
-    if (typeof hero !== "undefined" && hero && hero.targetEnemy && hero.targetEnemy.isNpc) {
-      hero.targetEnemy = null;
-    }
-  }, 100);
-
-
-  setInterval(function() {
-    if (!Array.isArray(enemies)) return;
-    for (let i = 0; i < enemies.length; i++) {
-      const en = enemies[i];
-      if (en && en.isNpc) {
-        en.alive = true;
-        en.hp = en.maxHp || 9999;
-        en.moving = false;
-        en.state = "idle";
-        if (typeof en.spawnGx === "number") {
-          en.gx = en.spawnGx;
-          en.gy = en.spawnGy;
-          en.x = en.spawnGx * TILE_SIZE;
-          en.y = en.spawnGy * TILE_SIZE;
-        }
-      }
-    }
-    if (typeof hero !== "undefined" && hero && hero.targetEnemy && hero.targetEnemy.isNpc) {
-      hero.targetEnemy = null;
-    }
-  }, 100);
-
-
-  setInterval(function() {
-    if (typeof socket !== "undefined" && socket && !socket._npcSyncHooked) {
-      socket._npcSyncHooked = true;
-      const origOnMsg = socket.onmessage;
-      socket.onmessage = function(ev) {
-        if (origOnMsg) origOnMsg.call(this, ev);
-        try {
-          const msg = JSON.parse(ev.data);
-          const list = (msg.mapData && msg.mapData.mobs) || msg.mobs;
-          if (Array.isArray(list) && Array.isArray(enemies)) {
-            list.forEach(sm => {
-              if (sm.isNpc) {
-                const local = enemies.find(e => e.id === sm.id);
-                if (local) {
-                  local.isNpc = true;
-                  local.npcData = sm.npcData || local.npcData;
-                  local.spawnGx = sm.gx;
-                  local.spawnGy = sm.gy;
+  if (!window._npcSyncWatcher) {
+    window._npcSyncWatcher = setInterval(function() {
+      if (typeof socket !== "undefined" && socket && !socket._npcSyncHooked) {
+        socket._npcSyncHooked = true;
+        const origOnMsg = socket.onmessage;
+        socket.onmessage = function(ev) {
+          if (origOnMsg) origOnMsg.call(this, ev);
+          try {
+            const msg = JSON.parse(ev.data);
+            const list = (msg.mapData && msg.mapData.mobs) || msg.mobs;
+            if (Array.isArray(list) && Array.isArray(enemies)) {
+              list.forEach(sm => {
+                if (sm.isNpc) {
+                  const local = enemies.find(e => e.id === sm.id);
+                  if (local) {
+                    local.isNpc = true;
+                    local.npcData = sm.npcData || local.npcData;
+                    local.spawnGx = sm.gx;
+                    local.spawnGy = sm.gy;
+                  }
                 }
-              }
-            });
-          }
-        } catch (e) {}
-      };
-    }
-  }, 250);
+              });
+            }
+          } catch (e) {}
+        };
+      }
+    }, 250);
+  }
+
+  if (typeof window.drawChar === "function" && !window.drawChar._scaleWrapped) {
+    const prevDC = window.drawChar;
+    const wDC = function(c) {
+      if (c && c.scale && c.scale !== 1 && typeof SPRITE_SCALE !== "undefined") {
+        const oldS = SPRITE_SCALE;
+        window.SPRITE_SCALE = oldS * c.scale;
+        prevDC(c);
+        window.SPRITE_SCALE = oldS;
+        return;
+      }
+      return prevDC(c);
+    };
+    wDC._scaleWrapped = true;
+    window.drawChar = wDC;
+  }
 
 })();

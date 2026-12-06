@@ -23,6 +23,72 @@
       "xp": 40,
       "isNpc": false,
       "npcData": null
+    },
+    {
+      "id": 2,
+      "gx": 14,
+      "gy": 19,
+      "hp": 9999,
+      "dmg": 4,
+      "xp": 40,
+      "isNpc": true,
+      "npcData": {
+        "questId": "q_2_1796580080464",
+        "name": "Старейшина",
+        "title": "Охота в зале",
+        "desc": "Очисти зал от монстров, герой!",
+        "questType": "kill",
+        "goalCount": 3,
+        "rewardXp": 120,
+        "rewardIcon": "🗡️",
+        "rewardName": "Клинок Стража",
+        "rewardType": "atk",
+        "rewardVal": 15
+      }
+    },
+    {
+      "id": 3,
+      "gx": 14,
+      "gy": 19,
+      "hp": 9999,
+      "dmg": 4,
+      "xp": 40,
+      "isNpc": true,
+      "npcData": {
+        "questId": "q_3_1796580197654",
+        "name": "Старейшина",
+        "title": "Охота в зале",
+        "desc": "Очисти зал от монстров, герой!",
+        "questType": "collect",
+        "goalCount": 3,
+        "rewardXp": 120,
+        "rewardIcon": "🗡️",
+        "rewardName": "Клинок Стража",
+        "rewardType": "atk",
+        "rewardVal": 15
+      }
+    },
+    {
+      "id": 4,
+      "gx": 17,
+      "gy": 19,
+      "hp": 9999,
+      "dmg": 4,
+      "xp": 40,
+      "isNpc": true,
+      "npcData": {
+        "questId": "q_4_1796580199385",
+        "name": "Старейшина",
+        "title": "Охота в зале",
+        "desc": "Очисти зал от монстров, герой!",
+        "questType": "collect",
+        "goalCount": 3,
+        "rewardXp": 120,
+        "rewardIcon": "🗡️",
+        "rewardName": "Клинок Стража",
+        "rewardType": "atk",
+        "rewardVal": 15
+      }
     }
   ],
   "items": [

@@ -199,7 +199,7 @@ canvas.addEventListener("touchstart", (e) => {
   if (cgx >= 0 && cgx < MAP_COLS && cgy >= 0 && cgy < MAP_ROWS) {
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies.at(i);
-      if (en.alive && Math.abs(cgx - en.gx) <= 1 && (cgy === en.gy || cgy === en.gy - 1)) {
+      if (en.alive && cgx === en.gx && cgy === en.gy) {
         hero.targetEnemy = en;
         hero.targetGx = en.gx;
         hero.targetGy = en.gy;
