@@ -1,5 +1,11 @@
 const http = require("http");
 const fs = require("fs");
+let savedMapData = null;
+const mapFile = path.join(__dirname, "map_data.json");
+if (fs.existsSync(mapFile)) {
+  try { savedMapData = JSON.parse(fs.readFileSync(mapFile, "utf8")); } catch (e) {}
+}
+
 const path = require("path");
 const WebSocket = require("ws");
 
@@ -245,6 +251,22 @@ wss.on("connection", (ws) => {
           }
         });
         broadcast({ type: "update", player: p }, ws);
+      } else if (msg.type === "saveMap" && msg.mapData) {
+        savedMapData = msg.mapData;
+        fs.writeFileSync(mapFile, JSON.stringify(savedMapData, null, 2));
+        if (Array.isArray(savedMapData.mobs) && savedMapData.mobs.length > 0) {
+          mobs.length = 0;
+          savedMapData.mobs.forEach((m, idx) => {
+            mobs.push({
+              id: m.id || (idx + 1), gx: m.gx, gy: m.gy, x: m.gx * 44, y: m.gy * 44,
+              nextGx: m.gx, nextGy: m.gy, hp: m.hp || 60, maxHp: m.hp || 60,
+              alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false,
+              spawnGx: m.gx, spawnGy: m.gy, respawnTimer: 0, atkCooldown: 0
+            });
+          });
+        }
+        broadcast({ type: "mapUpdated", mapData: savedMapData });
+        console.log("Карта сохранена в map_data.json!");
       } else if (msg.type === "state") {
         Object.assign(p, msg.state); p.lastSeen = Date.now();
         broadcast({ type: "update", player: p }, ws);
