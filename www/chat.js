@@ -1,3 +1,5 @@
+(function(){
+document.getElementById("online-chat-box")?.remove();
 // Создаем полупрозрачный блок чата в левом нижнем углу над панелью кнопок
 const chatWrap = document.createElement("div");
 chatWrap.id = "online-chat-box";
@@ -45,10 +47,7 @@ function sendChatMessage() {
     addChatLine(myNickName || "Я", txt, "#ffe58f");
   }
   inp.value = "";
-  inp.blur();
-  chatForm.style.display = "none";
-  isChatInputOpen = false;
-  isUiOpen = false;
+  inp.focus();
 }
 
 const sBtn = document.getElementById("chat-send-btn");
@@ -96,3 +95,5 @@ setInterval(function() {
     };
   }
 }, 300);
+
+})();

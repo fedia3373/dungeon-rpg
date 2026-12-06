@@ -51,7 +51,7 @@ const server = http.createServer((req, res) => {
   const ext = path.extname(filePath).toLowerCase();
   fs.readFile(filePath, (err, content) => {
     if (err) { res.writeHead(404); res.end("Not Found"); }
-    else { res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream", "Cache-Control": "no-store, no-cache, must-revalidate" }); res.end(content); }
+    else { res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream", "Cache-Control": "no-store, no-cache, must-revalidate", "Access-Control-Allow-Origin": "*" }); res.end(content); }
   });
 });
 

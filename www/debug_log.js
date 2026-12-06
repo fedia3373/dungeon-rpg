@@ -113,24 +113,33 @@ window.checkUiBounds = function() {
 };
 
 // Горячая загрузка свежих JS-модулей с сервера без пересборки APK!
-window.hotReloadModules = async function() {
-  const httpBase = (window.GAME_SERVER_URL || "ws://127.0.0.1:8000").replace(/^ws/, "http").replace(/\/$/, "");
-  const modules = ["chat.js", "admin_editor.js", "respawn_system.js"];
-  let ok = 0;
-  for (const mod of modules) {
-    try {
-      const res = await fetch(httpBase + "/" + mod + "?t=" + Date.now());
-      if (res.ok) {
-        const code = await res.text();
-        (0, eval)(code);
-        ok++;
-        pushDevLog("HOT_RELOAD", "Обновлен модуль: " + mod);
-      }
-    } catch (e) {
-      pushDevLog("HOT_ERR", mod + ": " + e.message);
-    }
+window.hotReloadModules = function() {
+  if (typeof socket === "undefined" || !socket || socket.readyState !== WebSocket.OPEN) {
+    alert("Нет подключения к серверу!");
+    return;
   }
-  alert("Горячее обновление завершено (" + ok + "/" + modules.length + " модулей применено)!");
+  const mods = ["chat.js", "admin_editor.js", "respawn_system.js"];
+  const onceHandler = function(ev) {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "modulesCode" && msg.files) {
+        socket.removeEventListener("message", onceHandler);
+        let ok = 0;
+        for (const [name, code] of Object.entries(msg.files)) {
+          try {
+            (0, eval)(code);
+            ok++;
+            pushDevLog("HOT_RELOAD", "Применен модуль: " + name);
+          } catch (err) {
+            pushDevLog("HOT_ERR", name + ": " + err.message);
+          }
+        }
+        alert("Горячее обновление завершено (" + ok + "/" + mods.length + " модулей применено)!");
+      }
+    } catch (e) {}
+  };
+  socket.addEventListener("message", onceHandler);
+  socket.send(JSON.stringify({ type: "getModules", modules: mods }));
 };
 
 window.runFullAssetAudit = function() {
