@@ -443,7 +443,7 @@ ctx.fillRect(bx, by, 40 * (c.hp / c.maxHp), 5);
 }
 }
 function draw() {
-ctx.imageSmoothingEnabled = false;
+ctx.imageSmoothingEnabled = true;
 ctx.fillStyle = "#14181d";
 ctx.fillRect(0, 0, canvas.width, canvas.height);
 ctx.save();
