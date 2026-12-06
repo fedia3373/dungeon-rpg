@@ -4,6 +4,24 @@ canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
 
 const TILE_SIZE = 44;
+
+const _origDrawImage = ctx.drawImage.bind(ctx);
+const _bmpCache = new Map();
+ctx.drawImage = function(img, ...args) {
+  if (img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0) {
+    if (_bmpCache.has(img)) {
+      const bmp = _bmpCache.get(img);
+      if (bmp) return _origDrawImage(bmp, ...args);
+    } else {
+      _bmpCache.set(img, null);
+      if (window.createImageBitmap) {
+        createImageBitmap(img).then(b => _bmpCache.set(img, b)).catch(() => {});
+      }
+    }
+  }
+  return _origDrawImage(img, ...args);
+};
+
 const OX = 0;
 const OY = 0;
 const SPRITE_SCALE = 1.0;
@@ -58,13 +76,13 @@ bgImg.onload = function() {
     it.gy = Math.min(it.gy, MAP_ROWS - 2);
   }
 };
-bgImg.src = "./img/bg.jpg";
+bgImg.src = "img/bg.jpg";
 
 function loadAnim(folder) {
   const arr = new Array();
   for (let i = 1; i <= 4; i++) {
     const img = new Image();
-    img.src = "./img/" + folder + "/" + i + ".jpg";
+    img.src = "img/" + folder + "/" + i + ".jpg";
     arr.push(img);
   }
   return arr;
