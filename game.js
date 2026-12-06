@@ -110,20 +110,9 @@ function createEnemy(id, gx, gy, hp) {
   };
 }
 
-const enemies = new Array(
-  createEnemy(1, 8, 4, 60),
-  createEnemy(2, 9, 4, 60),
-  createEnemy(3, 10, 4, 80),
-  createEnemy(4, 11, 4, 60)
-);
+const enemies = new Array();
 
-const worldItems = new Array(
-  { gx: 8, gy: 5, icon: "🧪", name: "Зелье HP", type: "heal", val: 30, collected: false },
-  { gx: 5, gy: 8, icon: "💰", name: "Золото", type: "gold", val: 50, collected: false },
-  { gx: 9, gy: 9, icon: "🧪", name: "Зелье HP", type: "heal", val: 30, collected: false },
-  { gx: 10, gy: 7, icon: "📜", name: "Свиток Ур.", type: "lvl", val: 1, collected: false },
-  { gx: 7, gy: 11, icon: "🗡️", name: "Клинок", type: "atk", val: 10, collected: false }
-);
+const worldItems = new Array();
 
 function updateStatusBar() {
   document.getElementById("hero-lvl").innerText = hero.level;

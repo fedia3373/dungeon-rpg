@@ -131,10 +131,26 @@ if (savedMapData && Array.isArray(savedMapData.mobs)) {
     sharedMobs.push({
       id: mb.id || (idx + 1), spawnGx: mb.gx, spawnGy: mb.gy, gx: mb.gx, gy: mb.gy,
       x: mb.gx * TILE_SIZE, y: mb.gy * TILE_SIZE, nextGx: mb.gx, nextGy: mb.gy,
-      hp: mb.hp || 60, maxHp: mb.hp || 60, alive: true, dir: 0, lastFlip: false,
+      hp: mb.hp || 60, maxHp: mb.hp || 60, dmg: mb.dmg || 4, xp: mb.xp || 40, alive: true, dir: 0, lastFlip: false,
       moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6
     });
   });
+}
+
+const defaultItems = [
+  { gx: 8, gy: 5, icon: "🧪", name: "Зелье HP", type: "heal", val: 30 },
+  { gx: 5, gy: 8, icon: "💰", name: "Золото", type: "gold", val: 50 },
+  { gx: 9, gy: 9, icon: "🧪", name: "Зелье HP", type: "heal", val: 30 },
+  { gx: 10, gy: 7, icon: "📜", name: "Свиток Ур.", type: "lvl", val: 1 },
+  { gx: 7, gy: 11, icon: "🗡️", name: "Клинок", type: "atk", val: 10 }
+];
+if (!savedMapData) {
+  savedMapData = {
+    spawn: { gx: 9, gy: 17 },
+    walls: [],
+    mobs: sharedMobs.map(m => ({ id: m.id, gx: m.spawnGx, gy: m.spawnGy, hp: m.maxHp })),
+    items: defaultItems
+  };
 }
 
 function broadcast(dataObj, excludeWs) {
@@ -194,7 +210,8 @@ setInterval(() => {
             broadcast({ type: "combatText", gx: targetP.gx, gy: targetP.gy, text: "Уклонение!", color: "#4fc3f7", scale: 1.05 }, null);
           } else {
             const isCrit = r > 0.95;
-            const dmg = isCrit ? 8 : 4;
+            const baseMobDmg = m.dmg || 4;
+const dmg = isCrit ? baseMobDmg * 2 : baseMobDmg;
             broadcast({ type: "mobHitPlayer", mobId: m.id, targetId: targetP.id, dmg: dmg, isCrit: isCrit }, null);
             broadcast({ type: "combatText", gx: targetP.gx, gy: targetP.gy, text: isCrit ? ("КРИТ! -" + dmg) : ("-" + dmg), color: isCrit ? "#ff1744" : "#ff5252", scale: isCrit ? 1.25 : 1.05 }, null);
           }
@@ -276,7 +293,7 @@ wss.on("connection", (ws) => {
             sharedMobs.push({
               id: mb.id || (idx + 1), spawnGx: mb.gx, spawnGy: mb.gy, gx: mb.gx, gy: mb.gy,
               x: mb.gx * TILE_SIZE, y: mb.gy * TILE_SIZE, nextGx: mb.gx, nextGy: mb.gy,
-              hp: mb.hp || 60, maxHp: mb.hp || 60, dmg: mb.dmg || 4,
+              hp: mb.hp || 60, maxHp: mb.hp || 60, dmg: mb.dmg || 4, xp: mb.xp || 40, dmg: mb.dmg || 4,
               alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false,
               atkTimer: 0, respawnTimer: 0, speed: mb.speed || 3.6
             });
@@ -307,7 +324,17 @@ wss.on("connection", (ws) => {
           if (m.hp <= 0) {
             m.alive = false;
             m.respawnTimer = 120;
-            ws.send(JSON.stringify({ type: "mobKilled", mobId: m.id, xp: 40 }));
+            ws.send(JSON.stringify({ type: "mobKilled", mobId: m.id, xp: m.xp || 40 }));
+            if (savedMapData && Array.isArray(savedMapData.dropTable) && savedMapData.dropTable.length > 0) {
+              for (let d = 0; d < savedMapData.dropTable.length; d++) {
+                const drop = savedMapData.dropTable[d];
+                if (Math.random() * 100 <= (drop.chance || 35)) {
+                  const droppedItem = { gx: m.gx, gy: m.gy, icon: drop.icon, name: drop.name, type: drop.type, val: drop.val };
+                  broadcast({ type: "dropSpawned", item: droppedItem }, null);
+                  break;
+                }
+              }
+            }
           }
           broadcast({ type: "mobsSync", mobs: sharedMobs }, null);
         }
