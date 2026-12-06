@@ -1,4 +1,4 @@
-const obstacles = new Array(
+const obstacles = new Array(); const _unusedObstacles = new Array(
   { gx: 6, gy: 7, type: "pillar" }, { gx: 13, gy: 7, type: "pillar" },
   { gx: 6, gy: 13, type: "pillar" }, { gx: 13, gy: 13, type: "pillar" },
   { gx: 3, gy: 5, type: "crate" }, { gx: 16, gy: 5, type: "crate" },

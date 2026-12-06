@@ -3,7 +3,7 @@ document.getElementById("online-chat-box")?.remove();
 // Создаем полупрозрачный блок чата в левом нижнем углу над панелью кнопок
 const chatWrap = document.createElement("div");
 chatWrap.id = "online-chat-box";
-chatWrap.style.cssText = "position:fixed;left:8px;bottom:68px;width:240px;max-width:72%;z-index:18;display:flex;flex-direction:column;gap:4px;pointer-events:auto;";
+chatWrap.style.cssText = "position:fixed;left:8px;bottom:68px;width:240px;max-width:72%;z-index:45;display:flex;flex-direction:column;gap:4px;pointer-events:auto;";
 
 const chatLog = document.createElement("div");
 chatLog.id = "chat-messages";
@@ -60,7 +60,8 @@ document.getElementById("chat-text-input").addEventListener("keydown", function(
 
 // Добавляем кнопку "💬" в нижнюю панель навигации
 const bBar = document.getElementById("bottom-bar");
-if (bBar && !document.getElementById("btn-chat-nav")) {
+document.getElementById("btn-chat-nav")?.remove();
+  if (bBar) {
   const cBtn = document.createElement("button");
   cBtn.id = "btn-chat-nav";
   cBtn.innerHTML = "💬";
@@ -75,26 +76,26 @@ if (bBar && !document.getElementById("btn-chat-nav")) {
   bBar.insertBefore(cBtn, bBar.lastElementChild);
 }
 
-// Перехватываем входящие сообщения WebSocket для вывода в чат
-setInterval(function() {
-  if (socket && !socket._chatHooked) {
-    socket._chatHooked = true;
-    const prevOnMsg = socket.onmessage;
-    socket.onmessage = function(ev) {
-      if (prevOnMsg) prevOnMsg.call(socket, ev);
-      try {
-        const data = JSON.parse(ev.data);
-        if (data.type === "chat") {
-          const isMe = data.id === myPlayerId;
-          addChatLine(data.name, data.text, isMe ? "#ffe58f" : "#54a0ff");
-        } else if (data.type === "join" && data.player && data.player.id !== myPlayerId) {
-          addChatLine("", data.player.name + " вошёл в зал", "#2ecc71");
-        } else if (data.type === "leave") {
-          addChatLine("", "Игрок покинул зал", "#9aa5b1");
-        }
-      } catch (e) { if (typeof pushDevLog === "function") pushDevLog("CAUGHT_ERR", "chat.js: " + e.message); }
-    };
-  }
-}, 300);
 
+  if (!window._chatMsgListenerBound) {
+    window._chatMsgListenerBound = true;
+    setInterval(function() {
+      if (typeof socket !== "undefined" && socket && !socket._chatEvtAttached) {
+        socket._chatEvtAttached = true;
+        socket.addEventListener("message", function(ev) {
+          try {
+            const data = JSON.parse(ev.data);
+            if (data.type === "chat" && typeof window.addChatLine === "function") {
+              const isMe = (typeof myPlayerId !== "undefined" && data.id === myPlayerId);
+              window.addChatLine(data.name, data.text, isMe ? "#ffe58f" : "#54a0ff");
+            } else if (data.type === "join" && data.player && typeof myPlayerId !== "undefined" && data.player.id !== myPlayerId) {
+              window.addChatLine("", data.player.name + " вошёл в зал", "#2ecc71");
+            } else if (data.type === "leave") {
+              window.addChatLine("", "Игрок покинул зал", "#9aa5b1");
+            }
+          } catch (e) {}
+        });
+      }
+    }, 250);
+  }
 })();

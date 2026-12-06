@@ -1,0 +1,77 @@
+{
+  "admin": {
+    "name": "Admin",
+    "updatedAt": 1796598778854,
+    "level": 25,
+    "xp": 321430,
+    "maxXp": 321430,
+    "hp": 900,
+    "maxHp": 1000,
+    "baseDamage": 152,
+    "gold": 2480,
+    "bag": [
+      {
+        "icon": "🧪",
+        "name": "Эликсир жизни",
+        "type": "heal",
+        "val": 50
+      },
+      {
+        "icon": "🗡️",
+        "name": "Клинок Стража",
+        "type": "atk",
+        "val": 15
+      },
+      {
+        "icon": "🗡️",
+        "name": "Клинок Стража",
+        "type": "atk",
+        "val": 15
+      },
+      {
+        "collected": true,
+        "gx": 9,
+        "gy": 6,
+        "icon": "🧪",
+        "name": "Зелье HP",
+        "type": "heal",
+        "val": 30
+      },
+      {
+        "collected": true,
+        "gx": 9,
+        "gy": 5,
+        "icon": "🧪",
+        "name": "Зелье HP",
+        "type": "heal",
+        "val": 30
+      }
+    ],
+    "equip": {
+      "weapon": null,
+      "armor": null,
+      "helmet": null,
+      "ring": null
+    },
+    "statsAlloc": {
+      "str": 11,
+      "vit": 20,
+      "agi": 13,
+      "blk": 28
+    },
+    "quests": {
+      "q_2_1796580080464": {
+        "status": "completed",
+        "progress": 3
+      },
+      "q_5_1796582274029": {
+        "status": "completed",
+        "progress": 1
+      },
+      "Верха": {
+        "status": "completed",
+        "progress": 3
+      }
+    }
+  }
+}

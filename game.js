@@ -166,15 +166,8 @@ function useBagItem(index) {
 
 
 function isBlocked(gx, gy) {
-  // Левая и правая стены (столбцы 0 и 19)
-  if (gx <= 0 || gx >= MAP_COLS - 1) return true;
-  // Верхняя стена с факелами и знаменами (ряды 0, 1, 2)
-  if (gy <= 2) return true;
-  // Нижняя стена с факелами (ряды 18 и 19)
-  if (gy >= MAP_ROWS - 2) return true;
-  // Выступающие колонны по бокам у верхних и нижних углов
-  if ((gx === 1 || gx === MAP_COLS - 2) && (gy === 3 || gy === MAP_ROWS - 3)) return true;
-    if (typeof hasObstacle === "function" && hasObstacle(gx, gy)) return true;
+  if (gx < 0 || gx >= MAP_COLS || gy < 0 || gy >= MAP_ROWS) return true;
+  if (window.customWalls && window.customWalls.has(gx + "," + gy)) return true;
   return false;
 }
 

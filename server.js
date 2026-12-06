@@ -3,6 +3,67 @@ const path = require("path");
 let customWallsSet = new Set();
 const http = require("http");
 const fs = require("fs");
+
+const profilesFile = path.join(__dirname, "players_data.json");
+let savedProfiles = {};
+if (fs.existsSync(profilesFile)) {
+  try { savedProfiles = JSON.parse(fs.readFileSync(profilesFile, "utf8")) || {}; } catch (e) {}
+}
+function flushProfiles() {
+  try { fs.writeFileSync(profilesFile, JSON.stringify(savedProfiles, null, 2)); } catch (e) {}
+}
+
+
+const tilesDir = path.join(__dirname, "tiles");
+if (!fs.existsSync(tilesDir)) fs.mkdirSync(tilesDir, { recursive: true });
+function getTilesList() {
+  try {
+    return fs.readdirSync(tilesDir).filter(f => /.(png|jpg|jpeg|webp)$/i.test(f));
+  } catch (e) { return []; }
+}
+
+
+const mapsDir = path.join(__dirname, "maps");
+if (!fs.existsSync(mapsDir)) fs.mkdirSync(mapsDir, { recursive: true });
+const mapsCache = {};
+
+function getMapFileById(mapId) {
+  const safe = String(mapId || "default").replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safe || safe === "default") return mapFile;
+  return path.join(mapsDir, safe + ".json");
+}
+
+function loadMapById(mapId) {
+  const safe = String(mapId || "default").replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+  if (safe === "default" && savedMapData) return savedMapData;
+  if (mapsCache[safe]) return mapsCache[safe];
+  const fp = getMapFileById(safe);
+  if (fs.existsSync(fp)) {
+    try {
+      const md = JSON.parse(fs.readFileSync(fp, "utf8"));
+      mapsCache[safe] = md;
+      return md;
+    } catch (e) {}
+  }
+  const fresh = { id: safe, title: safe, cols: 25, rows: 25, hideBg: true, spawn: { gx: 9, gy: 17 }, walls: [], tiles: {}, decor: {}, portals: [], mobs: [], items: [], dropTable: [] };
+  mapsCache[safe] = fresh;
+  return fresh;
+}
+
+function getAllMapsList() {
+  const list = [{ id: "default", title: (savedMapData && savedMapData.title) || "Главный зал (default)" }];
+  try {
+    fs.readdirSync(mapsDir).forEach(f => {
+      if (f.endsWith(".json")) {
+        const id = f.slice(0, -5);
+        const md = loadMapById(id);
+        list.push({ id: id, title: md.title || id });
+      }
+    });
+  } catch (e) {}
+  return list;
+}
+
 let savedMapData = null;
 const mapFile = path.join(__dirname, "map_data.json");
 if (fs.existsSync(mapFile)) {
@@ -119,12 +180,7 @@ function getDirServer(dx, dy) {
   return 0;
 }
 
-const sharedMobs = [
-  { id: 1, spawnGx: 8,  spawnGy: 4, gx: 8,  gy: 4, x: 8 * TILE_SIZE,  y: 4 * TILE_SIZE, nextGx: 8,  nextGy: 4, hp: 60, maxHp: 60, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 },
-  { id: 2, spawnGx: 9,  spawnGy: 4, gx: 9,  gy: 4, x: 9 * TILE_SIZE,  y: 4 * TILE_SIZE, nextGx: 9,  nextGy: 4, hp: 60, maxHp: 60, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 },
-  { id: 3, spawnGx: 10, spawnGy: 4, gx: 10, gy: 4, x: 10 * TILE_SIZE, y: 4 * TILE_SIZE, nextGx: 10, nextGy: 4, hp: 80, maxHp: 80, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 },
-  { id: 4, spawnGx: 11, spawnGy: 4, gx: 11, gy: 4, x: 11 * TILE_SIZE, y: 4 * TILE_SIZE, nextGx: 11, nextGy: 4, hp: 60, maxHp: 60, alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false, atkTimer: 0, respawnTimer: 0, speed: 3.6 }
-];
+const sharedMobs = [];
 
 if (savedMapData && Array.isArray(savedMapData.mobs)) {
   sharedMobs.length = 0;
@@ -174,7 +230,7 @@ setInterval(() => {
       if (m.respawnTimer > 0) {
         m.respawnTimer--;
         if (m.respawnTimer <= 0) {
-          m.alive = true; m.hp = m.maxHp;
+          m.alive = true; m.hp = m.maxHp; if (m.attackers) m.attackers.clear(); if (m.isBoss) broadcast({ type: "chat", id: "sys", name: "⚔️ МИР", text: "🔥 В зале пробудился босс: " + (m.mobName || "Страж") + "!" });
           m.gx = m.spawnGx; m.gy = m.spawnGy;
           m.nextGx = m.gx; m.nextGy = m.gy;
           m.x = m.gx * TILE_SIZE; m.y = m.gy * TILE_SIZE;
@@ -293,7 +349,83 @@ wss.on("connection", (ws) => {
           }
         });
         broadcast({ type: "update", player: p }, ws);
+        const profKey = p.name.trim().toLowerCase();
+        if (profKey && savedProfiles[profKey]) {
+          ws.send(JSON.stringify({ type: "playerProfile", profile: savedProfiles[profKey] }));
+        }
+      } else if (msg.type === "loadProfile" && p.name) {
+        const profKey = p.name.trim().toLowerCase();
+        ws.send(JSON.stringify({ type: "playerProfile", profile: savedProfiles[profKey] || null }));
+      } else if (msg.type === "saveProfile" && msg.profile && p.name) {
+        const profKey = p.name.trim().toLowerCase();
+        if (profKey) {
+          savedProfiles[profKey] = Object.assign({ name: p.name, updatedAt: Date.now() }, msg.profile);
+          flushProfiles();
+        }
+      } else if (msg.type === "getTilesList") {
+        ws.send(JSON.stringify({ type: "tilesList", files: getTilesList() }));
+      } else if (msg.type === "uploadTile" && msg.name && msg.dataUrl) {
+        const cleanName = path.basename(String(msg.name)).replace(/[^a-zA-Z0-9._-]/g, "_");
+        const commaIdx = String(msg.dataUrl).indexOf(","); const m = commaIdx !== -1 ? [null, String(msg.dataUrl).slice(commaIdx + 1)] : null;
+        if (m && cleanName) {
+          fs.writeFileSync(path.join(tilesDir, cleanName), Buffer.from(m[1], "base64"));
+          console.log("[ТАЙЛ] Загружен новый тайл:", cleanName);
+          broadcast({ type: "tilesList", files: getTilesList() }, null);
+        }
+      } else if (msg.type === "deleteMap" && msg.mapId) {
+        const delId = String(msg.mapId).replace(/[^a-zA-Z0-9_-]/g, "");
+        if (delId && delId !== "default") {
+          const fp = getMapFileById(delId);
+          if (fs.existsSync(fp)) fs.unlinkSync(fp);
+          delete mapsCache[delId];
+          ws.send(JSON.stringify({ type: "mapsList", maps: getAllMapsList(), currentMapId: p.mapId || "default" }));
+        }
+      } else if (msg.type === "listMaps") {
+        ws.send(JSON.stringify({ type: "mapsList", maps: getAllMapsList(), currentMapId: p.mapId || "default" }));
+      } else if (msg.type === "switchMap") {
+        const targetId = String(msg.mapId || "default").replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+        p.mapId = targetId;
+        if (typeof msg.gx === "number") p.gx = msg.gx;
+        if (typeof msg.gy === "number") p.gy = msg.gy;
+        const md = loadMapById(targetId);
+        ws.send(JSON.stringify({ type: "mapUpdated", mapId: targetId, mapData: md, forceSpawn: (typeof msg.gx === "number") ? { gx: msg.gx, gy: msg.gy } : null }));
+        ws.send(JSON.stringify({ type: "mapsList", maps: getAllMapsList(), currentMapId: targetId }));
       } else if (msg.type === "saveMap" && msg.mapData) {
+        const targetId = String(msg.mapId || (msg.mapData && msg.mapData.id) || p.mapId || "default").replace(/[^a-zA-Z0-9_-]/g, "") || "default";
+        p.mapId = targetId;
+        const fp = getMapFileById(targetId);
+        fs.writeFileSync(fp, JSON.stringify(msg.mapData, null, 2));
+        if (targetId === "default") {
+          savedMapData = msg.mapData;
+          customWallsSet = new Set(Array.isArray(savedMapData.walls) ? savedMapData.walls : []);
+          if (Array.isArray(savedMapData.mobs)) {
+            sharedMobs.length = 0;
+            savedMapData.mobs.forEach((mb, idx) => {
+              sharedMobs.push({
+                id: mb.id || (idx + 1), spawnGx: mb.gx, spawnGy: mb.gy, gx: mb.gx, gy: mb.gy,
+                x: mb.gx * TILE_SIZE, y: mb.gy * TILE_SIZE, nextGx: mb.gx, nextGy: mb.gy,
+                hp: mb.hp || 60, maxHp: mb.hp || 60, isNpc: Boolean(mb.isNpc), npcData: mb.npcData || null,
+                dmg: mb.dmg || 4, xp: mb.xp || 40, scale: mb.scale || 1,
+                mobTag: mb.mobTag || "", mobName: mb.mobName || "", isBoss: Boolean(mb.isBoss), respawnSec: Number(mb.respawnSec) || 12,
+                alive: true, dir: 0, lastFlip: false, moving: false, isAttacking: false,
+                atkTimer: 0, respawnTimer: 0, speed: mb.speed || 3.6
+              });
+            });
+          }
+          broadcast({ type: "mapUpdated", mapId: "default", mapData: savedMapData });
+          broadcast({ type: "mobsSync", mobs: sharedMobs });
+        } else {
+          mapsCache[targetId] = msg.mapData;
+          wss.clients.forEach(c => {
+            const cp = c.pid ? players.get(c.pid) : null;
+            if (c.readyState === WebSocket.OPEN && cp && cp.mapId === targetId) {
+              c.send(JSON.stringify({ type: "mapUpdated", mapId: targetId, mapData: msg.mapData }));
+            }
+          });
+        }
+        ws.send(JSON.stringify({ type: "mapsList", maps: getAllMapsList(), currentMapId: targetId }));
+        console.log("Карта [" + targetId + "] сохранена!");
+        if (false) {
         savedMapData = msg.mapData;
         customWallsSet = new Set(Array.isArray(savedMapData.walls) ? savedMapData.walls : []);
         fs.writeFileSync(mapFile, JSON.stringify(savedMapData, null, 2));
@@ -311,9 +443,9 @@ wss.on("connection", (ws) => {
         }
         broadcast({ type: "mapUpdated", mapData: savedMapData });
         broadcast({ type: "mobsSync", mobs: sharedMobs });
-        console.log("Карта сохранена! Стены:", customWallsSet.size, "Мобы:", sharedMobs.length);
+        }
       } else if (msg.type === "state") {
-        Object.assign(p, msg.state); p.lastSeen = Date.now();
+        Object.assign(p, msg.state); if (msg.combatStats) p.combatStats = msg.combatStats; p.lastSeen = Date.now();
         broadcast({ type: "update", player: p }, ws);
       } else if (msg.type === "chat") {
         const cleanText = String(msg.text || "").trim().slice(0, 120);
@@ -326,15 +458,27 @@ wss.on("connection", (ws) => {
             broadcast({ type: "combatText", gx: m.gx, gy: m.gy, text: "Промах!", color: "#cccccc", scale: 0.95 }, null);
             return;
           }
-          const isCrit = r > 0.95;
+          const critPct = Math.min(75, Math.max(5, Number(msg.critChance) || (p.combatStats && p.combatStats.critChance) || 5));
+          const isCrit = (r * 100) < critPct;
           const baseDmg = Math.max(1, Number(msg.dmg) || 10);
           const finalDmg = isCrit ? baseDmg * 2 : baseDmg;
+          if (!m.attackers) m.attackers = new Set();
+          m.attackers.add(pid);
           m.hp = Math.max(0, m.hp - finalDmg);
           broadcast({ type: "combatText", gx: m.gx, gy: m.gy, text: isCrit ? ("КРИТ! -" + finalDmg) : ("-" + finalDmg), color: isCrit ? "#ffae00" : "#ffffff", scale: isCrit ? 1.25 : 1.05 }, null);
           if (m.hp <= 0) {
             m.alive = false;
-            m.respawnTimer = 120;
-            ws.send(JSON.stringify({ type: "mobKilled", mobId: m.id, xp: m.xp || 40 }));
+            m.respawnTimer = Math.max(3, Number(m.respawnSec) || 12) * 10;
+            const killPayload = JSON.stringify({ type: "mobKilled", mobId: m.id, xp: m.xp || 40, mobTag: m.mobTag || "", mobName: m.mobName || "", isBoss: Boolean(m.isBoss) });
+            wss.clients.forEach(c => {
+              if (c.readyState === WebSocket.OPEN && (c === ws || (c.pid && m.attackers.has(c.pid)))) {
+                c.send(killPayload);
+              }
+            });
+            m.attackers.clear();
+            if (m.isBoss) {
+              broadcast({ type: "chat", id: "sys", name: "🏆 ПОБЕДА", text: "Босс «" + (m.mobName || "Страж") + "» повержен общими силами!" });
+            }
             if (savedMapData && Array.isArray(savedMapData.dropTable) && savedMapData.dropTable.length > 0) {
               for (let d = 0; d < savedMapData.dropTable.length; d++) {
                 const drop = savedMapData.dropTable[d];

@@ -1,5 +1,5 @@
 document.getElementById("death-modal")?.remove();
-window.HERO_SPAWN = { gx: 9, gy: 17 };
+window.HERO_SPAWN = window.HERO_SPAWN || { gx: 9, gy: 17 };
 let isHeroDead = false;
 
 const deathModal = document.createElement("div");

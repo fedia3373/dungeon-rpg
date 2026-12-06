@@ -1,118 +1,33 @@
 {
+  "id": "default",
+  "title": "Главный зал",
+  "cols": 23,
+  "rows": 23,
+  "hideBg": false,
   "spawn": {
     "gx": 9,
     "gy": 17
   },
   "walls": [],
+  "tiles": {},
+  "decor": {},
+  "portals": [],
   "dropTable": [
     {
       "icon": "💰",
       "name": "Золото",
       "type": "gold",
       "val": 25,
-      "chance": 100
+      "chance": 50
+    },
+    {
+      "icon": "🧪",
+      "name": "Зелье HP",
+      "type": "heal",
+      "val": 30,
+      "chance": 30
     }
   ],
-  "mobs": [
-    {
-      "id": 1,
-      "gx": 11,
-      "gy": 19,
-      "hp": 70,
-      "dmg": 4,
-      "xp": 40,
-      "isNpc": false,
-      "npcData": null
-    },
-    {
-      "id": 2,
-      "gx": 14,
-      "gy": 19,
-      "hp": 9999,
-      "dmg": 4,
-      "xp": 40,
-      "isNpc": true,
-      "npcData": {
-        "questId": "q_2_1796580080464",
-        "name": "Старейшина",
-        "title": "Охота в зале",
-        "desc": "Очисти зал от монстров, герой!",
-        "questType": "kill",
-        "goalCount": 3,
-        "rewardXp": 120,
-        "rewardIcon": "🗡️",
-        "rewardName": "Клинок Стража",
-        "rewardType": "atk",
-        "rewardVal": 15
-      }
-    },
-    {
-      "id": 3,
-      "gx": 14,
-      "gy": 19,
-      "hp": 9999,
-      "dmg": 4,
-      "xp": 40,
-      "isNpc": true,
-      "npcData": {
-        "questId": "q_3_1796580197654",
-        "name": "Старейшина",
-        "title": "Охота в зале",
-        "desc": "Очисти зал от монстров, герой!",
-        "questType": "collect",
-        "goalCount": 3,
-        "rewardXp": 120,
-        "rewardIcon": "🗡️",
-        "rewardName": "Клинок Стража",
-        "rewardType": "atk",
-        "rewardVal": 15
-      }
-    },
-    {
-      "id": 4,
-      "gx": 17,
-      "gy": 19,
-      "hp": 9999,
-      "dmg": 4,
-      "xp": 40,
-      "isNpc": true,
-      "npcData": {
-        "questId": "q_4_1796580199385",
-        "name": "Старейшина",
-        "title": "Охота в зале",
-        "desc": "Очисти зал от монстров, герой!",
-        "questType": "collect",
-        "goalCount": 3,
-        "rewardXp": 120,
-        "rewardIcon": "🗡️",
-        "rewardName": "Клинок Стража",
-        "rewardType": "atk",
-        "rewardVal": 15
-      }
-    }
-  ],
-  "items": [
-    {
-      "gx": 7,
-      "gy": 6,
-      "icon": "⚔️",
-      "name": "Меч +8",
-      "type": "equip"
-    },
-    {
-      "gx": 11,
-      "gy": 6,
-      "icon": "🛡️",
-      "name": "Броня +3",
-      "type": "equip"
-    },
-    {
-      "gx": 10,
-      "gy": 12,
-      "icon": "💰",
-      "name": "Золото",
-      "type": "gold",
-      "val": 25
-    }
-  ]
+  "mobs": [],
+  "items": []
 }

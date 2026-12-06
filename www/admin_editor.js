@@ -1,11 +1,261 @@
+
+if (!window._obstaclesCleanWatcher) {
+  window._obstaclesCleanWatcher = setInterval(function() {
+    const isCustomCanvas = Boolean(window.currentMapHideBg) || (window.currentMapId && window.currentMapId !== "default");
+    if (typeof window.hasObstacle === "function" && !window.hasObstacle._cleanWrapped) {
+      const origHasObs = window.hasObstacle;
+      const wrappedHasObs = function(gx, gy) {
+        if (window.currentMapHideBg || (window.currentMapId && window.currentMapId !== "default")) return false;
+        return origHasObs(gx, gy);
+      };
+      wrappedHasObs._cleanWrapped = true;
+      window.hasObstacle = wrappedHasObs;
+    }
+    if (typeof window.drawAllObstacles === "function" && !window.drawAllObstacles._cleanWrapped) {
+      const origDrawObs = window.drawAllObstacles;
+      const wrappedDrawObs = function() {
+        if (!window.currentMapHideBg && (!window.currentMapId || window.currentMapId === "default")) {
+          origDrawObs();
+        }
+      };
+      wrappedDrawObs._cleanWrapped = true;
+      window.drawAllObstacles = wrappedDrawObs;
+    }
+  }, 200);
+}
+
+
+
+window.currentMapCols = window.currentMapCols || 23;
+window.currentMapRows = window.currentMapRows || 23;
+window.currentMapHideBg = Boolean(window.currentMapHideBg);
+
+window.currentMapId = window.currentMapId || "default";
+window.currentMapTitle = window.currentMapTitle || "Главный зал";
+window.serverMapsList = window.serverMapsList || [{ id: "default", title: "Главный зал (default)" }];
+window.customPortals = window.customPortals || [];
+window.editorPortalPreset = window.editorPortalPreset || { name: "Портал", targetMapId: "default", targetGx: 9, targetGy: 17 };
+window._lastPortalJumpAt = 0;
+
+
+if (!window._hideBgHooked) {
+  window._hideBgHooked = true;
+  const origBgCheckDraw = ctx.drawImage.bind(ctx);
+  ctx.drawImage = function(img, ...args) {
+    if (img === bgImg && window.currentMapHideBg) {
+      ctx.fillStyle = "#10141c";
+      ctx.fillRect(OX, OY, MAP_COLS * TILE_SIZE, MAP_ROWS * TILE_SIZE);
+      return;
+    }
+    return origBgCheckDraw(img, ...args);
+  };
+}
+
+if (!window._portalRenderHooked) {
+  window._portalRenderHooked = true;
+  const origPortalDraw = ctx.drawImage.bind(ctx);
+  ctx.drawImage = function(img, ...args) {
+    origPortalDraw(img, ...args);
+    if (img === bgImg && Array.isArray(window.customPortals) && window.customPortals.length > 0) {
+      const pulse = 0.75 + 0.25 * Math.sin(Date.now() / 240);
+      for (let i = 0; i < window.customPortals.length; i++) {
+        const pt = window.customPortals[i];
+        const cx = OX + pt.gx * TILE_SIZE + TILE_SIZE / 2;
+        const cy = OY + pt.gy * TILE_SIZE + TILE_SIZE / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, TILE_SIZE * 0.42 * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#38bdf8";
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, TILE_SIZE * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 229, 143, 0.7)";
+        ctx.fill();
+
+        if (pt.name) {
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(0,0,0,0.9)";
+          ctx.strokeText("🌀 " + pt.name, cx, cy - TILE_SIZE * 0.48);
+          ctx.fillStyle = "#7dd3fc";
+          ctx.fillText("🌀 " + pt.name, cx, cy - TILE_SIZE * 0.48);
+        }
+        ctx.restore();
+      }
+    }
+  };
+
+  setInterval(function() {
+    if (window.isEditorMode || isUiOpen) return;
+    if (typeof hero === "undefined" || !hero || hero.moving) return;
+    if (!Array.isArray(window.customPortals) || window.customPortals.length === 0) return;
+    if (Date.now() - window._lastPortalJumpAt < 1800) return;
+
+    const pt = window.customPortals.find(p => p.gx === hero.gx && p.gy === hero.gy);
+    if (!pt) return;
+    window._lastPortalJumpAt = Date.now();
+
+    const destMap = pt.targetMapId || window.currentMapId || "default";
+    const destGx = typeof pt.targetGx === "number" ? pt.targetGx : 9;
+    const destGy = typeof pt.targetGy === "number" ? pt.targetGy : 17;
+
+    if (typeof spawnFloatingText === "function") {
+      spawnFloatingText(hero.gx, hero.gy, "🌀 Телепорт!", "#38bdf8", 1.2);
+    }
+
+    if (destMap === window.currentMapId) {
+      hero.gx = destGx; hero.gy = destGy;
+      hero.x = destGx * TILE_SIZE; hero.y = destGy * TILE_SIZE;
+      hero.targetGx = destGx; hero.targetGy = destGy;
+      hero.nextGx = destGx; hero.nextGy = destGy;
+      hero.path = []; hero.moving = false; hero.targetEnemy = null;
+    } else if (typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: "switchMap", mapId: destMap, gx: destGx, gy: destGy }));
+    }
+  }, 180);
+}
+
+
+
+window.customTilesMap = window.customTilesMap || {};
+window.customDecorMap = window.customDecorMap || {};
+window.customTileImages = window.customTileImages || {};
+window.serverTileFiles = window.serverTileFiles || [];
+window.tilesetConfigs = window.tilesetConfigs || JSON.parse(localStorage.getItem("rpg_tileset_configs") || "{}");
+
+window.selectedTileSource = window.selectedTileSource || "builtin";
+window.selectedTileId = window.selectedTileId || "builtin:stone";
+window.selectedTileLayer = window.selectedTileLayer || "floor";
+window.selectedTileSolid = Boolean(window.selectedTileSolid);
+window.tileStampSize = window.tileStampSize || { w: 1, h: 1 };
+window.slicerZoom = window.slicerZoom || 1;
+
+window.BUILTIN_TILES = [
+  { id: "builtin:stone", name: "Камень", bg: "#4a515d", border: "#353b45", pat: "grid" },
+  { id: "builtin:brick", name: "Кирпич", bg: "#3a2e2e", border: "#241b1b", pat: "brick" },
+  { id: "builtin:grass", name: "Трава", bg: "#2e5a36", border: "#1f4025", pat: "dots" },
+  { id: "builtin:water", name: "Вода", bg: "#1d5b8c", border: "#144266", pat: "waves" },
+  { id: "builtin:lava", name: "Лава", bg: "#b83714", border: "#7d2209", pat: "waves" },
+  { id: "builtin:wood", name: "Доски", bg: "#6e472b", border: "#4d301b", pat: "planks" },
+  { id: "builtin:carpet", name: "Ковёр", bg: "#7a1c24", border: "#d4af37", pat: "carpet" },
+  { id: "builtin:cobble", name: "Брусчатка", bg: "#5c626b", border: "#3c4047", pat: "cobble" }
+];
+
+window.getTilesetCfg = function(fname) {
+  if (!window.tilesetConfigs[fname]) {
+    window.tilesetConfigs[fname] = { size: 32, gap: 0, offX: 0, offY: 0 };
+  }
+  return window.tilesetConfigs[fname];
+};
+
+window.saveTilesetConfigs = function() {
+  try { localStorage.setItem("rpg_tileset_configs", JSON.stringify(window.tilesetConfigs)); } catch (e) {}
+};
+
+window.getRawAtlasImage = function(fname) {
+  const key = "raw:" + fname;
+  if (window.customTileImages[key]) return window.customTileImages[key];
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  const baseHttp = (typeof SERVER_URL !== "undefined" ? SERVER_URL : "http://127.0.0.1:8000").replace(/^ws/, "http");
+  img.src = baseHttp + "/tiles/" + encodeURIComponent(fname);
+  window.customTileImages[key] = img;
+  return img;
+};
+
+window.drawSingleTileCell = function(targetCtx, tileId, dx, dy, dw, dh) {
+  if (!tileId) return;
+  if (tileId.startsWith("atlas:")) {
+    const parts = tileId.slice(6).split("|");
+    const fname = parts[0];
+    const [sx, sy, sw, sh] = (parts[1] || "0,0,32,32").split(",").map(Number);
+    const img = window.getRawAtlasImage(fname);
+    if (img && img.complete && img.naturalWidth > 0) {
+      targetCtx.imageSmoothingEnabled = false;
+      targetCtx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+      targetCtx.imageSmoothingEnabled = true;
+    }
+    return;
+  }
+  if (tileId.startsWith("builtin:")) {
+    const key = tileId;
+    let c = window.customTileImages[key];
+    if (!c) {
+      const def = window.BUILTIN_TILES.find(t => t.id === tileId) || window.BUILTIN_TILES[0];
+      c = document.createElement("canvas");
+      c.width = TILE_SIZE; c.height = TILE_SIZE;
+      const g = c.getContext("2d");
+      g.fillStyle = def.bg; g.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+      g.strokeStyle = def.border; g.lineWidth = 2; g.strokeRect(1, 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      if (def.pat === "brick") {
+        g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(0, 21, TILE_SIZE, 2); g.fillRect(21, 0, 2, 22);
+      } else if (def.pat === "dots") {
+        g.fillStyle = "rgba(140,255,150,0.25)"; g.fillRect(8, 10, 3, 6); g.fillRect(26, 22, 3, 6);
+      } else if (def.pat === "waves") {
+        g.strokeStyle = "rgba(255,255,255,0.28)"; g.beginPath(); g.moveTo(6, 16); g.quadraticCurveTo(22, 10, 38, 16); g.stroke();
+      } else if (def.pat === "planks") {
+        g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(0, 14, TILE_SIZE, 2); g.fillRect(0, 29, TILE_SIZE, 2);
+      } else if (def.pat === "cobble") {
+        g.strokeStyle = "rgba(0,0,0,0.3)"; g.strokeRect(4, 4, 16, 16); g.strokeRect(23, 6, 16, 14);
+      }
+      window.customTileImages[key] = c;
+    }
+    targetCtx.drawImage(c, dx, dy, dw, dh);
+    return;
+  }
+  if (tileId.startsWith("file:")) {
+    const img = window.getRawAtlasImage(tileId.slice(5));
+    if (img && img.complete && img.naturalWidth > 0) {
+      targetCtx.imageSmoothingEnabled = false;
+      targetCtx.drawImage(img, dx, dy, dw, dh);
+      targetCtx.imageSmoothingEnabled = true;
+    }
+  }
+};
+
+if (!window._tilesBgRenderHooked2) {
+  window._tilesBgRenderHooked2 = true;
+  const origDrawImgTiles = ctx.drawImage.bind(ctx);
+  ctx.drawImage = function(img, ...args) {
+    origDrawImgTiles(img, ...args);
+    if (img === bgImg) {
+      if (window.customTilesMap) {
+        const fKeys = Object.keys(window.customTilesMap);
+        for (let i = 0; i < fKeys.length; i++) {
+          const cell = window.customTilesMap[fKeys[i]];
+          if (!cell || !cell.id) continue;
+          const [gx, gy] = fKeys[i].split(",").map(Number);
+          window.drawSingleTileCell(ctx, cell.id, OX + gx * TILE_SIZE, OY + gy * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+      }
+      if (window.customDecorMap) {
+        const dKeys = Object.keys(window.customDecorMap);
+        for (let i = 0; i < dKeys.length; i++) {
+          const cell = window.customDecorMap[dKeys[i]];
+          if (!cell || !cell.id) continue;
+          const [gx, gy] = dKeys[i].split(",").map(Number);
+          window.drawSingleTileCell(ctx, cell.id, OX + gx * TILE_SIZE, OY + gy * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+      }
+    }
+  };
+}
+
 window.isEditorMode = Boolean(window.isEditorMode);
 window.editorBrush = window.editorBrush || "move";
 window.customWalls = window.customWalls || new Set();
-window.pendingCharPos = null;
+window.HERO_SPAWN = window.HERO_SPAWN || { gx: 9, gy: 17 };
+
 window.editorMobPreset = window.editorMobPreset || {
-  isNpc: false, name: "Старейшина", hp: 70, dmg: 4, xp: 40,
-  title: "Охота в подземелье", desc: "Очисти зал от монстров, герой!",
-  questType: "kill", goalCount: 3, rewardXp: 120,
+  isNpc: false, isBoss: false, scale: 1,
+  mobName: "Страж", mobTag: "guard", hp: 70, dmg: 4, xp: 40, respawnSec: 12,
+  name: "Старейшина", title: "Охота на Стража", desc: "Победи врага в зале, герой!",
+  questType: "kill", targetTag: "", goalCount: 3, rewardXp: 120,
   rewardIcon: "🗡️", rewardName: "Клинок Стража", rewardType: "atk", rewardVal: 15
 };
 window.editorLootPreset = window.editorLootPreset || { icon: "🧪", name: "Зелье HP", type: "heal", val: 35 };
@@ -16,18 +266,40 @@ window.serverDropTable = window.serverDropTable || [
 
 window.applyMapData = function(md) {
   if (!md) return;
-  if (md.spawn && typeof md.spawn.gx === "number" && window.HERO_SPAWN) {
-    window.HERO_SPAWN.gx = md.spawn.gx;
-    window.HERO_SPAWN.gy = md.spawn.gy;
+  window._lastMapData = md;
+  if (md.spawn && typeof md.spawn.gx === "number") {
+    window.HERO_SPAWN = { gx: md.spawn.gx, gy: md.spawn.gy };
+    if (!window._initialSpawnApplied && typeof hero !== "undefined" && hero) {
+      window._initialSpawnApplied = true;
+      hero.gx = md.spawn.gx; hero.gy = md.spawn.gy;
+      hero.x = hero.gx * TILE_SIZE; hero.y = hero.gy * TILE_SIZE;
+      hero.targetGx = hero.gx; hero.targetGy = hero.gy;
+      hero.nextGx = hero.gx; hero.nextGy = hero.gy;
+      hero.path = []; hero.moving = false;
+    }
   }
   if (Array.isArray(md.walls)) window.customWalls = new Set(md.walls);
+  if (md.tiles && typeof md.tiles === "object") window.customTilesMap = md.tiles;
+  if (md.decor && typeof md.decor === "object") window.customDecorMap = md.decor;
+  window.customPortals = Array.isArray(md.portals) ? md.portals : [];
+  window.currentMapHideBg = Boolean(md.hideBg);
+  if (typeof md.cols === "number" && md.cols >= 10) { window.currentMapCols = md.cols; if (typeof MAP_COLS !== "undefined") MAP_COLS = md.cols; }
+  if (typeof md.rows === "number" && md.rows >= 10) { window.currentMapRows = md.rows; if (typeof MAP_ROWS !== "undefined") MAP_ROWS = md.rows; }
+  const cIn = document.getElementById("ed-map-cols"); if (cIn) cIn.value = MAP_COLS;
+  const rIn = document.getElementById("ed-map-rows"); if (rIn) rIn.value = MAP_ROWS;
+  const hIn = document.getElementById("ed-map-hidebg"); if (hIn) hIn.checked = window.currentMapHideBg;
   if (Array.isArray(md.dropTable)) window.serverDropTable = md.dropTable;
   if (Array.isArray(md.mobs) && Array.isArray(enemies)) {
     enemies.length = 0;
     md.mobs.forEach((m, idx) => {
       const en = createEnemy(m.id || (idx + 1), m.gx, m.gy, m.hp || 60);
       en.spawnGx = m.gx; en.spawnGy = m.gy;
-      en.dmg = m.dmg || 4; en.xp = m.xp || 40; en.scale = m.scale || 1; en.mobName = m.mobName || "";
+      en.dmg = m.dmg || 4; en.xp = m.xp || 40;
+      en.scale = m.scale || 1;
+      en.mobTag = m.mobTag || "";
+      en.mobName = m.mobName || "";
+      en.isBoss = Boolean(m.isBoss);
+      en.respawnSec = Number(m.respawnSec) || 12;
       en.isNpc = Boolean(m.isNpc);
       en.npcData = m.npcData || null;
       enemies.push(en);
@@ -65,7 +337,11 @@ if (!window._editorIsBlockedHooked) {
   window._editorIsBlockedHooked = true;
   const _origIsBlocked = isBlocked;
   window.isBlocked = function(gx, gy) {
+    if (gx < 0 || gx >= MAP_COLS || gy < 0 || gy >= MAP_ROWS) return true;
     if (window.customWalls && window.customWalls.has(gx + "," + gy)) return true;
+    if (window.currentMapHideBg || (window.currentMapId && window.currentMapId !== "default")) {
+      return false;
+    }
     return _origIsBlocked(gx, gy);
   };
 }
@@ -84,7 +360,7 @@ if (!window._editorObstaclesHooked) {
   window._editorObstaclesHooked = true;
   const _origDrawObstacles = typeof drawAllObstacles === "function" ? drawAllObstacles : function() {};
   window.drawAllObstacles = function() {
-    _origDrawObstacles();
+    if (!window.currentMapHideBg && (!window.currentMapId || window.currentMapId === "default")) _origDrawObstacles();
     if (window.isEditorMode) {
       ctx.save();
       window.customWalls.forEach(key => {
@@ -102,68 +378,88 @@ if (!window._editorObstaclesHooked) {
 document.getElementById("editor-toolbar")?.remove();
 const edBar = document.createElement("div");
 edBar.id = "editor-toolbar";
-edBar.style.cssText = "display:" + (window.isEditorMode ? "flex" : "none") + ";position:fixed;top:48px;left:50%;transform:translateX(-50%);background:rgba(15,20,28,0.95);border:1.5px solid #d4af37;border-radius:10px;padding:6px 8px;z-index:55;gap:4px;flex-wrap:wrap;justify-content:center;max-width:96vw;box-shadow:0 4px 16px rgba(0,0,0,0.7);";
+edBar.style.cssText = "display:" + (window.isEditorMode ? "flex" : "none") + ";position:fixed;top:46px;left:50%;transform:translateX(-50%);background:rgba(15,20,28,0.96);border:1.5px solid #d4af37;border-radius:12px;padding:8px;z-index:55;flex-direction:column;gap:6px;width:94vw;max-width:380px;box-shadow:0 6px 22px rgba(0,0,0,0.8);";
 edBar.innerHTML =
-  '<button type="button" id="br-move" onclick="setEditorBrush(\'move\')" style="padding:5px 7px;border-radius:6px;border:1px solid #d4af37;background:#d4af37;color:#111;font-size:11px;font-weight:bold;">⚡ Переход</button>' +
-  '<button type="button" id="br-wall" onclick="setEditorBrush(\'wall\')" style="padding:5px 7px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧱 Стена</button>' +
-  '<button type="button" id="br-mob" onclick="setEditorBrush(\'mob\')" style="padding:5px 7px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">👹 Моб / NPC</button>' +
-  '<button type="button" id="br-loot" onclick="setEditorBrush(\'loot\')" style="padding:5px 7px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧪 Лут</button>' +
-  '<button type="button" id="br-spawn" onclick="setEditorBrush(\'spawn\')" style="padding:5px 7px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">⛩️ Алтарь</button>' +
-  '<button type="button" id="br-erase" onclick="setEditorBrush(\'erase\')" style="padding:5px 7px;border-radius:6px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;">🧹 Ластик</button>' +
-  '<button type="button" onclick="openForgeModal()" style="padding:5px 7px;border-radius:6px;border:1px solid #9b59b6;background:#4a235a;color:#fff;font-size:11px;font-weight:bold;">🎒 Дроп</button>' +
-  '<button type="button" onclick="saveEditorMapToServer()" style="padding:5px 8px;border-radius:6px;border:none;background:#2ecc71;color:#fff;font-size:11px;font-weight:bold;">💾 Сохранить</button>' +
-  '<button type="button" onclick="toggleEditorMode(false)" style="padding:5px 7px;border-radius:6px;border:none;background:#e74c3c;color:#fff;font-size:11px;font-weight:bold;">✖</button>';
+  '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(212,175,55,0.3);padding-bottom:4px;">' +
+    '<span style="font-size:12px;font-weight:bold;color:#ffe58f;">🛠️ Панель разработчика</span>' +
+    '<div style="display:flex;gap:5px;">' +
+      '<button type="button" onclick="if(window.devLevelUp)window.devLevelUp()" style="padding:3px 7px;border-radius:6px;border:1px solid #2ecc71;background:#143321;color:#7ee787;font-size:11px;font-weight:bold;">⬆️ +1 Ур.</button><button type="button" onclick="toggleDevTilesGrid()" id="dev-grid-toggle" style="padding:3px 7px;border-radius:6px;border:1px solid #d4af37;background:#232933;color:#ffe58f;font-size:11px;">Свернуть</button>' +
+      '<button type="button" onclick="saveEditorMapToServer()" style="padding:3px 8px;border-radius:6px;border:none;background:#2ecc71;color:#fff;font-size:11px;font-weight:bold;">💾 Сохранить</button>' +
+      '<button type="button" onclick="toggleEditorMode(false)" style="padding:3px 7px;border-radius:6px;border:none;background:#e74c3c;color:#fff;font-size:11px;font-weight:bold;">✖</button>' +
+    '</div>' +
+  '</div>' +
+  '<div id="dev-tiles-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">' +
+    '<button type="button" id="br-move" onclick="setEditorBrush(\'move\')" style="padding:7px 4px;border-radius:8px;border:1px solid #d4af37;background:#d4af37;color:#111;font-size:11px;font-weight:bold;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">⚡</span><span>Переход</span></button>' +
+    '<button type="button" id="br-tile" onclick="openTilePalette()" style="padding:7px 4px;border-radius:8px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">🗺️</span><span>Тайлы</span></button>' +
+    '<button type="button" id="br-mob" onclick="openCharSetup(\'enemy\')" style="padding:7px 4px;border-radius:8px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">👹</span><span>Моб/Босс</span></button>' +
+    '<button type="button" id="br-npc" onclick="openCharSetup(\'npc\')" style="padding:7px 4px;border-radius:8px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">🧙</span><span>Квест NPC</span></button>' +
+    '<button type="button" id="br-loot" onclick="openForgeModal()" style="padding:7px 4px;border-radius:8px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">🧪</span><span>Лут/Дроп</span></button>' +
+    '<button type="button" id="br-spawn" onclick="setEditorBrush(\'spawn\')" style="padding:7px 4px;border-radius:8px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">⛩️</span><span>Алтарь</span></button>' +
+    '<button type="button" id="br-erase" onclick="setEditorBrush(\'erase\')" style="padding:7px 4px;border-radius:8px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">🧹</span><span>Ластик</span></button>' +
+    '<button type="button" id="br-portal" onclick="openPortalBuilder()" style="padding:7px 4px;border-radius:8px;border:1px solid #38bdf8;background:#0f2537;color:#7dd3fc;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">🌀</span><span>Порталы</span></button><button type="button" id="br-merchant" onclick="openCharSetup(\'merchant\')" style="padding:7px 4px;border-radius:8px;border:1px solid #485261;background:#1c222b;color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:15px;">💰</span><span>Торговец</span></button>' +
+  '</div>';
 document.body.appendChild(edBar);
 
-document.getElementById("char-spawn-modal")?.remove();
 const charModal = document.createElement("div");
-  edBar.style.flexDirection = "column";
 charModal.id = "char-spawn-modal";
-charModal.style.cssText = "display:none;width:100%;margin-top:6px;border-top:1px solid #d4af37;padding-top:6px;";
-charModal.innerHTML =
-  '<div style="background:#161b22;border:2px solid #d4af37;border-radius:12px;padding:14px;width:90%;max-width:350px;max-height:88vh;overflow-y:auto;color:#f0f6fc;font-size:12px;">' +
-    '<div id="char-modal-title" style="font-size:15px;font-weight:bold;color:#ffe58f;text-align:center;margin-bottom:8px;">🎭 Создание персонажа</div>' +
-    '<label style="display:block;margin-bottom:8px;">Кто это будет:' +
-      '<select id="ed-char-role" onchange="toggleNpcFieldsUI()" style="width:100%;padding:6px;margin-top:4px;background:#0d1117;border:1.5px solid #d4af37;color:#ffe58f;border-radius:6px;font-weight:bold;">' +
-        '<option value="enemy">👹 Враждебный моб (атакует)</option>' +
-        '<option value="npc">🧙 Нейтральный NPC (квестовый)</option>' +
-      '</select>' +
-    '</label>' +
-    '<div style="display:flex;gap:6px;margin-bottom:6px;"><label style="flex:1;">Размер модели:<select id="ed-char-scale" style="width:100%;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="1">Обычный (1.0x)</option><option value="1.2">Крупный (1.2x)</option><option value="1.4">Босс (1.4x)</option></select></label></div><div id="ed-enemy-fields" style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px;display:flex;gap:6px;margin-bottom:10px;">' +
-      '<label style="flex:1;">HP:<input id="ed-mob-hp" type="number" value="70" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
-      '<label style="flex:1;">Урон:<input id="ed-mob-dmg" type="number" value="4" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
-      '<label style="flex:1;">XP:<input id="ed-mob-xp" type="number" value="40" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
-    '</div>' +
-    '<div id="ed-npc-fields" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px;margin-bottom:10px;">' +
-      '<input id="ed-npc-name" type="text" placeholder="Имя NPC" value="Старейшина" style="width:100%;box-sizing:border-box;padding:5px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;margin-bottom:5px;">' +
-      '<input id="ed-npc-title" type="text" placeholder="Название квеста" value="Охота в зале" style="width:100%;box-sizing:border-box;padding:5px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;margin-bottom:5px;">' +
-      '<textarea id="ed-npc-desc" rows="2" placeholder="Речь NPC..." style="width:100%;box-sizing:border-box;padding:5px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;margin-bottom:5px;">Очисти зал от монстров, герой!</textarea>' +
-      '<div style="display:flex;gap:5px;margin-bottom:5px;">' +
-        '<select id="ed-npc-qtype" style="flex:2;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
-          '<option value="kill">⚔️ Убить мобов (шт.)</option>' +
-          '<option value="collect">🎒 Собрать трофеи (шт.)</option>' +
-        '</select>' +
-        '<input id="ed-npc-goal" type="number" min="1" value="3" style="flex:1;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
-      '</div>' +
-      '<div style="display:flex;gap:5px;margin-bottom:5px;">' +
-        '<label style="flex:1;">Награда XP:<input id="ed-npc-xp" type="number" value="120" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
-        '<label style="flex:1;">Бонус вещи:<input id="ed-npc-rval" type="number" value="15" style="width:100%;box-sizing:border-box;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>' +
-      '</div>' +
-      '<div style="display:flex;gap:5px;">' +
-        '<select id="ed-npc-ricon" style="padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
-          '<option value="🗡️">🗡️</option><option value="🛡️">🛡️</option><option value="🧪">🧪</option><option value="💍">💍</option><option value="👑">👑</option>' +
-        '</select>' +
-        '<input id="ed-npc-rname" type="text" value="Клинок Стража" style="flex:1;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
-        '<select id="ed-npc-rtype" style="padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
-          '<option value="atk">+Атака</option><option value="heal">+HP</option><option value="lvl">+Ур.</option>' +
-        '</select>' +
-      '</div>' +
-    '</div>' +
-    '<div style="display:flex;gap:6px;">' +
-      '<button type="button" onclick="confirmSpawnCharacter()" style="flex:2;padding:8px;background:#238636;border:none;border-radius:6px;color:#fff;font-weight:bold;">✅ Поставить на клетку</button>' +
-      '<button type="button" onclick="closeCharSpawnModal()" style="flex:1;padding:8px;background:#30363d;border:none;border-radius:6px;color:#fff;font-weight:bold;">Отмена</button>' +
-    '</div>' +
-  '</div>';
+charModal.style.cssText = "display:none;width:100%;border-top:1px solid #d4af37;padding-top:6px;color:#f0f6fc;font-size:11px;";
+charModal.innerHTML = `
+    <input type="hidden" id="ed-char-role" value="enemy">
+    <div id="ed-enemy-fields">
+      <div style="display:flex;gap:4px;margin-bottom:4px;">
+        <input id="ed-mob-name" type="text" placeholder="Имя (напр. Страж)" value="Страж" style="flex:1;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+        <input id="ed-mob-tag" type="text" placeholder="Тег (напр. boss_1)" value="guard" style="flex:1;padding:4px;background:#0d1117;border:1px solid #d4af37;color:#ffe58f;border-radius:4px;">
+      </div>
+      <div style="display:flex;gap:4px;margin-bottom:4px;">
+        <label style="flex:1;">HP:<input id="ed-mob-hp" type="number" value="70" style="width:100%;box-sizing:border-box;padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>
+        <label style="flex:1;">Урон:<input id="ed-mob-dmg" type="number" value="4" style="width:100%;box-sizing:border-box;padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>
+        <label style="flex:1;">XP:<input id="ed-mob-xp" type="number" value="40" style="width:100%;box-sizing:border-box;padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>
+        <label style="flex:1;">Респ(с):<input id="ed-mob-resp" type="number" value="12" style="width:100%;box-sizing:border-box;padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:5px;">
+        <select id="ed-char-scale" style="flex:1;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="1">Размер: 1.0x</option><option value="1.2">Крупный: 1.2x</option><option value="1.4">Гигант: 1.4x</option></select>
+        <label style="display:flex;align-items:center;gap:4px;color:#ff7b72;font-weight:bold;"><input id="ed-mob-boss" type="checkbox"> 👑 Открытый Босс</label>
+      </div>
+    </div>
+    <div id="ed-merchant-fields" style="display:none;">
+      <div style="display:flex;gap:4px;margin-bottom:4px;"><input id="ed-merch-name" type="text" placeholder="Уникальное имя торговца..." value="Купец Марк" style="flex:1;padding:5px;background:#0d1117;border:1.5px solid #d4af37;color:#ffe58f;border-radius:4px;font-weight:bold;"><button type="button" onclick="const el=document.getElementById('ed-merch-name');el.value='';el.focus();" style="padding:4px 8px;background:#30363d;border:none;border-radius:4px;color:#fff;">✖</button></div>
+      <div style="display:flex;gap:3px;margin-bottom:4px;">
+        <select id="ed-mitem-icon" style="padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="🧪">🧪</option><option value="🗡️">🗡️</option><option value="🛡️">🛡️</option><option value="📜">📜</option><option value="💍">💍</option></select>
+        <input id="ed-mitem-name" type="text" placeholder="Товар" value="Эликсир жизни" style="flex:1;min-width:0;padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+        <select id="ed-mitem-type" style="padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="heal">+HP</option><option value="atk">+АТК</option><option value="lvl">+Ур</option></select>
+        <input id="ed-mitem-val" type="number" value="50" style="width:38px;padding:3px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+        <input id="ed-mitem-price" type="number" value="30" style="width:42px;padding:3px;background:#0d1117;border:1px solid #d4af37;color:#ffe58f;border-radius:4px;">
+        <button type="button" onclick="addMerchantShopItem()" style="padding:3px 7px;background:#238636;border:none;border-radius:4px;color:#fff;font-weight:bold;">+</button>
+      </div>
+      <div id="ed-merch-items-list" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-height:118px;overflow-y:auto;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:5px;margin-bottom:5px;"></div>
+    </div>
+    <div id="ed-npc-fields" style="display:none;">
+      <div style="display:flex;gap:4px;margin-bottom:4px;">
+        <input id="ed-npc-qid" type="text" placeholder="ID квеста (напр. q1)" value="" style="flex:1;padding:4px;background:#0d1117;border:1px solid #484f58;color:#79c0ff;border-radius:4px;">
+        <input id="ed-npc-req-qid" type="text" placeholder="После квеста ID (цепь)" value="" style="flex:1;padding:4px;background:#0d1117;border:1px solid #d4af37;color:#ffe58f;border-radius:4px;">
+      </div>
+      <div style="display:flex;gap:4px;margin-bottom:4px;">
+        <input id="ed-npc-name" type="text" placeholder="Имя NPC" value="Старейшина" style="flex:1;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+        <input id="ed-npc-title" type="text" placeholder="Название квеста" value="Охота в зале" style="flex:1;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      </div>
+      <input id="ed-npc-desc" type="text" placeholder="Речь NPC..." value="Победи врага в зале, герой!" style="width:100%;box-sizing:border-box;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;margin-bottom:4px;">
+      <div style="display:flex;gap:4px;margin-bottom:4px;">
+        <select id="ed-npc-qtype" style="flex:1.4;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="kill">⚔️ Убить мобов</option><option value="collect">🎒 Собрать лут</option></select>
+        <input id="ed-npc-target-tag" type="text" placeholder="Тег моба (пусто=любой)" value="" style="flex:1.4;padding:4px;background:#0d1117;border:1px solid #d4af37;color:#ffe58f;border-radius:4px;">
+        <input id="ed-npc-goal" type="number" min="1" value="3" style="width:45px;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      </div>
+      <div style="display:flex;gap:4px;margin-bottom:5px;">
+        <input id="ed-npc-xp" type="number" value="120" style="width:55px;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+        <select id="ed-npc-ricon" style="padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="🗡️">🗡️</option><option value="🛡️">🛡️</option><option value="🧪">🧪</option><option value="💍">💍</option><option value="👑">👑</option></select>
+        <input id="ed-npc-rname" type="text" value="Клинок Стража" style="flex:1;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+        <select id="ed-npc-rtype" style="padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="atk">+АТК</option><option value="heal">+HP</option><option value="lvl">+Ур</option></select>
+        <input id="ed-npc-rval" type="number" value="15" style="width:45px;padding:4px;background:#0d1117;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      </div>
+    </div>
+    <div style="display:flex;gap:5px;">
+      <button type="button" onclick="applyCharPresetAndReady()" style="flex:2;padding:6px;background:#238636;border:none;border-radius:6px;color:#fff;font-weight:bold;">✅ Готово (тапайте по карте)</button>
+      <button type="button" onclick="document.getElementById('char-spawn-modal').style.display='none'" style="flex:1;padding:6px;background:#30363d;border:none;border-radius:6px;color:#fff;">Скрыть</button>
+    </div>`;
 edBar.appendChild(charModal);
 document.getElementById("forge-modal")?.remove();
 const forgeModal = document.createElement("div");
@@ -174,15 +470,11 @@ forgeModal.innerHTML =
     '<div style="font-size:15px;font-weight:bold;color:#ffe58f;text-align:center;margin-bottom:10px;">🎒 Конструктор предметов и дропа</div>' +
     '<div style="background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:8px;margin-bottom:10px;">' +
       '<div style="display:flex;gap:5px;margin-bottom:6px;">' +
-        '<select id="ed-item-icon" style="padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
-          '<option value="🗡️">🗡️</option><option value="🛡️">🛡️</option><option value="🧪">🧪</option><option value="💍">💍</option><option value="💰">💰</option>' +
-        '</select>' +
+        '<select id="ed-item-icon" style="padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="🗡️">🗡️</option><option value="🛡️">🛡️</option><option value="🧪">🧪</option><option value="💍">💍</option><option value="💰">💰</option></select>' +
         '<input id="ed-item-name" type="text" placeholder="Название" value="Зелье HP" style="flex:1;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
       '</div>' +
       '<div style="display:flex;gap:5px;margin-bottom:6px;">' +
-        '<select id="ed-item-type" style="flex:1;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
-          '<option value="heal">Лечение (+HP)</option><option value="atk">Атака (+Урон)</option><option value="lvl">Уровень (+Ур.)</option><option value="gold">Золото (+Монеты)</option>' +
-        '</select>' +
+        '<select id="ed-item-type" style="flex:1;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"><option value="heal">Лечение (+HP)</option><option value="atk">Атака (+Урон)</option><option value="lvl">Уровень (+Ур.)</option><option value="gold">Золото (+Монеты)</option></select>' +
         '<input id="ed-item-val" type="number" value="35" style="width:55px;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
         '<input id="ed-item-chance" type="number" value="35" style="width:50px;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">' +
       '</div>' +
@@ -194,43 +486,647 @@ forgeModal.innerHTML =
     '</div>' +
     '<button type="button" onclick="closeForgeModal()" style="width:100%;padding:7px;background:#30363d;border:none;border-radius:6px;color:#fff;font-weight:bold;">Закрыть</button>' +
   '</div>';
-document.body.appendChild(forgeModal);
-window.toggleNpcFieldsUI = function() {
-  const roleEl = document.getElementById("ed-char-role");
-  const isNpc = roleEl && roleEl.value === "npc";
-  const ef = document.getElementById("ed-enemy-fields");
-  const nf = document.getElementById("ed-npc-fields");
-  if (ef) ef.style.display = isNpc ? "none" : "flex";
-  if (nf) nf.style.display = isNpc ? "block" : "none";
-};
 
-window.openCharSpawnModal = function(gx, gy) {
-  window.pendingCharPos = { gx: gx, gy: gy };
-  const modal = document.getElementById("char-spawn-modal");
-  if (modal) {
-    modal.style.display = "block";
+
+document.getElementById("tile-palette-modal")?.remove();
+const tileModal = document.createElement("div");
+tileModal.id = "tile-palette-modal";
+tileModal.style.cssText = "display:none;width:100%;border-top:1px solid #d4af37;padding-top:6px;color:#f0f6fc;font-size:11px;";
+tileModal.innerHTML = `
+  <div style="display:flex;gap:4px;margin-bottom:5px;align-items:center;">
+    <select id="ed-tileset-select" onchange="onTilesetSourceChange(this.value)" style="flex:1;padding:4px;background:#0d1117;border:1px solid #d4af37;color:#ffe58f;border-radius:5px;font-weight:bold;">
+      <option value="builtin">🎨 Базовые плитки (8)</option>
+    </select>
+    <label style="padding:4px 8px;background:#1f6feb;border-radius:5px;color:#fff;font-weight:bold;cursor:pointer;white-space:nowrap;">
+      📤 Загрузить лист
+      <input type="file" id="ed-tile-upload" accept="image/*" multiple style="display:none;" onchange="handleTileFileUpload(this)">
+    </label>
+    <button type="button" onclick="clearAllCustomTiles()" style="padding:4px 7px;background:#7f1d1d;border:none;border-radius:5px;color:#fff;">🗑️</button>
+  </div>
+
+  <div id="slicer-controls-bar" style="display:none;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:5px;margin-bottom:5px;flex-direction:column;gap:4px;">
+    <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+      <span>Сетка:</span>
+      <button type="button" onclick="setSlicerPresetSize(16)" style="padding:2px 6px;background:#21262d;border:1px solid #484f58;color:#fff;border-radius:4px;">16</button>
+      <button type="button" onclick="setSlicerPresetSize(32)" style="padding:2px 6px;background:#21262d;border:1px solid #484f58;color:#fff;border-radius:4px;">32</button>
+      <button type="button" onclick="setSlicerPresetSize(48)" style="padding:2px 6px;background:#21262d;border:1px solid #484f58;color:#fff;border-radius:4px;">48</button>
+      <input id="sl-size" type="number" value="32" min="4" max="512" onchange="updateSlicerCfg()" style="width:42px;padding:2px;background:#161b22;border:1px solid #d4af37;color:#ffe58f;border-radius:4px;">
+      <span>Отступ:</span>
+      <input id="sl-gap" type="number" value="0" min="0" max="32" onchange="updateSlicerCfg()" style="width:34px;padding:2px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      <span>X/Y:</span>
+      <input id="sl-offx" type="number" value="0" min="0" max="256" onchange="updateSlicerCfg()" style="width:34px;padding:2px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      <input id="sl-offy" type="number" value="0" min="0" max="256" onchange="updateSlicerCfg()" style="width:34px;padding:2px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;justify-content:space-between;">
+      <div style="display:flex;gap:3px;align-items:center;">
+        <span>Объект (Ш×В):</span>
+        <input id="sl-stamp-w" type="number" value="1" min="1" max="8" onchange="updateSlicerStamp()" style="width:34px;padding:2px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+        <span>×</span>
+        <input id="sl-stamp-h" type="number" value="1" min="1" max="8" onchange="updateSlicerStamp()" style="width:34px;padding:2px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      </div>
+      <div style="display:flex;gap:3px;align-items:center;">
+        <span>Лупа:</span>
+        <button type="button" onclick="changeSlicerZoom(-0.25)" style="padding:1px 7px;background:#21262d;border:1px solid #484f58;color:#fff;border-radius:4px;">-</button>
+        <span id="sl-zoom-lbl">100%</span>
+        <button type="button" onclick="changeSlicerZoom(0.25)" style="padding:1px 7px;background:#21262d;border:1px solid #484f58;color:#fff;border-radius:4px;">+</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ed-tiles-palette-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:165px;overflow:auto;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:5px;margin-bottom:5px;"></div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:6px;">
+    <div style="display:flex;gap:4px;">
+      <button type="button" id="layer-floor-btn" onclick="setTileLayer('floor')" style="padding:4px 8px;border-radius:5px;border:1px solid #d4af37;background:#d4af37;color:#111;font-weight:bold;">🟫 Пол</button>
+      <button type="button" id="layer-decor-btn" onclick="setTileLayer('decor')" style="padding:4px 8px;border-radius:5px;border:1px solid #484f58;background:#1c222b;color:#fff;">🌿 Декор</button>
+    </div>
+    <label style="display:flex;align-items:center;gap:4px;color:#ffae00;font-weight:bold;">
+      <input type="checkbox" id="ed-tile-solid" onchange="window.selectedTileSolid=this.checked"> 🧱 Стена
+    </label>
+  </div>
+
+  <button type="button" onclick="document.getElementById('tile-palette-modal').style.display='none'" style="width:100%;padding:6px;background:#238636;border:none;border-radius:5px;color:#fff;font-weight:bold;">✅ Рисовать выбранным тайлом</button>
+`;
+edBar.appendChild(tileModal);
+
+
+window.openTilePalette = function() {
+  const cm = document.getElementById("char-spawn-modal");
+  if (cm) cm.style.display = "none";
+  const tm = document.getElementById("tile-palette-modal");
+  if (tm) tm.style.display = "block";
+  if (typeof setEditorBrush === "function") setEditorBrush("tile");
+  if (typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "getTilesList" }));
   }
-  const titleEl = document.getElementById("char-modal-title");
-  if (titleEl) titleEl.innerText = "🎭 Персонаж на клетке (" + gx + ", " + gy + ")";
-  toggleNpcFieldsUI();
+  if (typeof window.renderTilePaletteGrid === "function") window.renderTilePaletteGrid();
 };
 
-window.closeCharSpawnModal = function() {
-  const modal = document.getElementById("char-spawn-modal");
-  if (modal) modal.style.display = "none";
+window.setTileLayer = function(layer) {
+  window.selectedTileLayer = layer;
+  const fBtn = document.getElementById("layer-floor-btn");
+  const dBtn = document.getElementById("layer-decor-btn");
+  if (fBtn) { fBtn.style.background = layer === "floor" ? "#d4af37" : "#1c222b"; fBtn.style.color = layer === "floor" ? "#111" : "#fff"; }
+  if (dBtn) { dBtn.style.background = layer === "decor" ? "#d4af37" : "#1c222b"; dBtn.style.color = layer === "decor" ? "#111" : "#fff"; }
 };
 
-window.confirmSpawnCharacter = function() {
-  const isNpc = document.getElementById("ed-char-role")?.value === "npc";
-  const p = {
-    isNpc: isNpc,
+window.onTilesetSourceChange = function(val) {
+  window.selectedTileSource = val;
+  const bar = document.getElementById("slicer-controls-bar");
+  if (val === "builtin") {
+    if (bar) bar.style.display = "none";
+    window.tileStampSize = { w: 1, h: 1 };
+  } else {
+    if (bar) bar.style.display = "flex";
+    const cfg = window.getTilesetCfg(val);
+    document.getElementById("sl-size").value = cfg.size;
+    document.getElementById("sl-gap").value = cfg.gap;
+    document.getElementById("sl-offx").value = cfg.offX;
+    document.getElementById("sl-offy").value = cfg.offY;
+  }
+  window.renderTilePaletteGrid();
+};
+
+window.setSlicerPresetSize = function(sz) {
+  document.getElementById("sl-size").value = sz;
+  window.updateSlicerCfg();
+};
+
+window.updateSlicerCfg = function() {
+  const fname = window.selectedTileSource;
+  if (!fname || fname === "builtin") return;
+  const cfg = window.getTilesetCfg(fname);
+  cfg.size = Math.max(4, Number(document.getElementById("sl-size").value) || 32);
+  cfg.gap = Math.max(0, Number(document.getElementById("sl-gap").value) || 0);
+  cfg.offX = Math.max(0, Number(document.getElementById("sl-offx").value) || 0);
+  cfg.offY = Math.max(0, Number(document.getElementById("sl-offy").value) || 0);
+  window.saveTilesetConfigs();
+  window.renderTilePaletteGrid();
+};
+
+window.updateSlicerStamp = function() {
+  window.tileStampSize = {
+    w: Math.max(1, Math.min(8, Number(document.getElementById("sl-stamp-w").value) || 1)),
+    h: Math.max(1, Math.min(8, Number(document.getElementById("sl-stamp-h").value) || 1))
+  };
+  window.renderTilePaletteGrid();
+};
+
+window.changeSlicerZoom = function(delta) {
+  window.slicerZoom = Math.max(0.5, Math.min(3, Math.round((window.slicerZoom + delta) * 100) / 100));
+  const lbl = document.getElementById("sl-zoom-lbl");
+  if (lbl) lbl.innerText = Math.round(window.slicerZoom * 100) + "%";
+  window.renderTilePaletteGrid();
+};
+window.renderTilePaletteGrid = function() {
+  const sel = document.getElementById("ed-tileset-select");
+  if (sel) {
+    const cur = window.selectedTileSource;
+    sel.innerHTML = '<option value="builtin">🎨 Базовые плитки (8)</option>' +
+      (window.serverTileFiles || []).map(f => '<option value="' + f + '">🖼️ Лист: ' + f + '</option>').join("");
+    sel.value = cur;
+  }
+
+  const box = document.getElementById("ed-tiles-palette-grid");
+  if (!box) return;
+  box.innerHTML = "";
+
+  if (window.selectedTileSource === "builtin") {
+    box.style.display = "grid";
+    window.BUILTIN_TILES.forEach(item => {
+      const card = document.createElement("div");
+      const isSel = window.selectedTileId === item.id;
+      card.style.cssText = "position:static;background:#161b22;border:1.5px solid " + (isSel ? "#2ecc71" : "#30363d") + ";border-radius:6px;padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;";
+      const swatch = document.createElement("div");
+      swatch.style.cssText = "position:static;width:28px;height:28px;border-radius:4px;background:" + item.bg + ";border:1.5px solid " + item.border + ";box-sizing:border-box;";
+      card.appendChild(swatch);
+      const lbl = document.createElement("div");
+      lbl.style.cssText = "font-size:9px;color:#f0f6fc;";
+      lbl.innerText = item.name;
+      card.appendChild(lbl);
+      card.onclick = function() {
+        window.selectedTileId = item.id;
+        window.tileStampSize = { w: 1, h: 1 };
+        window.renderTilePaletteGrid();
+      };
+      box.appendChild(card);
+    });
+    return;
+  }
+
+  box.style.display = "block";
+  const fname = window.selectedTileSource;
+  const cfg = window.getTilesetCfg(fname);
+  const img = window.getRawAtlasImage(fname);
+
+  const buildSlicerOverlay = () => {
+    box.innerHTML = "";
+    const z = window.slicerZoom || 1;
+    const natW = img.naturalWidth || 256;
+    const natH = img.naturalHeight || 256;
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "position:relative;width:" + (natW * z) + "px;height:" + (natH * z) + "px;user-select:none;";
+
+    const imEl = document.createElement("img");
+    imEl.src = img.src;
+    imEl.style.cssText = "position:absolute;top:0;left:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;";
+    wrap.appendChild(imEl);
+
+    const step = cfg.size + cfg.gap;
+    const cols = Math.max(1, Math.floor((natW - cfg.offX + cfg.gap) / step));
+    const rows = Math.max(1, Math.floor((natH - cfg.offY + cfg.gap) / step));
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const sx = cfg.offX + c * step;
+        const sy = cfg.offY + r * step;
+        const cellDiv = document.createElement("div");
+        const candId = "atlas:" + fname + "|" + sx + "," + sy + "," + cfg.size + "," + cfg.size;
+        const isSel = window.selectedTileId === candId;
+        const stW = isSel ? (window.tileStampSize.w || 1) : 1;
+        const stH = isSel ? (window.tileStampSize.h || 1) : 1;
+        const boxW = (cfg.size * stW + cfg.gap * (stW - 1)) * z;
+        const boxH = (cfg.size * stH + cfg.gap * (stH - 1)) * z;
+
+        cellDiv.style.cssText = "position:absolute;left:" + (sx * z) + "px;top:" + (sy * z) + "px;width:" + boxW + "px;height:" + boxH + "px;box-sizing:border-box;border:" + (isSel ? "2px solid #2ecc71" : "1px solid rgba(255,255,255,0.22)") + ";background:" + (isSel ? "rgba(46,204,113,0.22)" : "transparent") + ";z-index:" + (isSel ? "5" : "2") + ";cursor:pointer;";
+        cellDiv.onclick = function() {
+          window.selectedTileId = candId;
+          window.renderTilePaletteGrid();
+        };
+        wrap.appendChild(cellDiv);
+      }
+    }
+    box.appendChild(wrap);
+  };
+
+  if (img.complete && img.naturalWidth > 0) buildSlicerOverlay();
+  else {
+    box.innerHTML = "Загрузка тайлсета...";
+    img.addEventListener("load", buildSlicerOverlay, { once: true });
+  }
+};
+
+window.paintTileAtCell = function(cgx, cgy) {
+  const isDecor = (window.selectedTileLayer === "decor");
+  const targetMap = isDecor ? window.customDecorMap : window.customTilesMap;
+
+  if (window.selectedTileId && window.selectedTileId.startsWith("atlas:") && (window.tileStampSize.w > 1 || window.tileStampSize.h > 1)) {
+    const parts = window.selectedTileId.slice(6).split("|");
+    const fname = parts[0];
+    const [baseSx, baseSy, sw, sh] = parts[1].split(",").map(Number);
+    const cfg = window.getTilesetCfg(fname);
+    const step = cfg.size + cfg.gap;
+    for (let dy = 0; dy < window.tileStampSize.h; dy++) {
+      for (let dx = 0; dx < window.tileStampSize.w; dx++) {
+        const tx = cgx + dx;
+        const ty = cgy + dy;
+        if (tx >= MAP_COLS || ty >= MAP_ROWS) continue;
+        const k = tx + "," + ty;
+        const subId = "atlas:" + fname + "|" + (baseSx + dx * step) + "," + (baseSy + dy * step) + "," + sw + "," + sh;
+        targetMap[k] = { id: subId, solid: Boolean(window.selectedTileSolid) };
+        if (window.selectedTileSolid) window.customWalls.add(k);
+        else if (!isDecor) window.customWalls.delete(k);
+      }
+    }
+    return;
+  }
+
+  const key = cgx + "," + cgy;
+  targetMap[key] = { id: window.selectedTileId, solid: Boolean(window.selectedTileSolid) };
+  if (window.selectedTileSolid) window.customWalls.add(key);
+  else if (!isDecor) window.customWalls.delete(key);
+};
+
+window.clearAllCustomTiles = function() {
+  if (confirm("Очистить все нарисованные тайлы (пол и декор)?")) {
+    window.customTilesMap = {};
+    window.customDecorMap = {};
+  }
+};
+
+window.handleTileFileUpload = function(input) {
+  const files = Array.from(input.files || []);
+  if (!files.length) return;
+  files.forEach(file => {
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      if (typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "uploadTile", name: file.name, dataUrl: ev.target.result }));
+        window.selectedTileId = "file:" + file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+  input.value = "";
+};
+
+window.clearAllCustomTiles = function() {
+  if (confirm("Очистить все нарисованные тайлы с карты?")) {
+    window.customTilesMap = {};
+  }
+};
+
+window.paintTileAtCell = function(cgx, cgy) {
+  const key = cgx + "," + cgy;
+  window.customTilesMap[key] = { id: window.selectedTileId, solid: Boolean(window.selectedTileSolid) };
+  if (window.selectedTileSolid) window.customWalls.add(key);
+  else window.customWalls.delete(key);
+};
+
+if (!window._tileTouchMoveBound) {
+  window._tileTouchMoveBound = true;
+  canvas.addEventListener("touchmove", function(e) {
+    if (!window.isEditorMode || isUiOpen || e.target !== canvas) return;
+    if (window.editorBrush !== "tile" && window.editorBrush !== "erase" && window.editorBrush !== "wall") return;
+    e.preventDefault();
+    const t = e.touches.item(0);
+    const wx = (t.clientX - canvas.width / 2) / ZOOM + (hero.x + OX + TILE_SIZE / 2);
+    const wy = (t.clientY - canvas.height / 2) / ZOOM + (hero.y + OY + TILE_SIZE / 2);
+    const cgx = Math.floor(wx / TILE_SIZE);
+    const cgy = Math.floor(wy / TILE_SIZE);
+    if (cgx < 0 || cgx >= MAP_COLS || cgy < 0 || cgy >= MAP_ROWS) return;
+    const key = cgx + "," + cgy;
+    if (window.editorBrush === "tile") window.paintTileAtCell(cgx, cgy);
+    else if (window.editorBrush === "wall") window.customWalls.add(key);
+    else if (window.editorBrush === "erase") {
+      delete window.customTilesMap[key];
+      delete window.customDecorMap[key];
+      window.customWalls.delete(key);
+    }
+  }, { passive: false });
+
+  setInterval(function() {
+    if (typeof socket !== "undefined" && socket && !socket._tilesEvtAttached) {
+      socket._tilesEvtAttached = true;
+      socket.addEventListener("message", function(ev) {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "tilesList" && Array.isArray(msg.files)) {
+            window.serverTileFiles = msg.files;
+            window.renderTilePaletteGrid();
+          }
+        } catch (e) {}
+      });
+    }
+  }, 300);
+}
+
+
+document.getElementById("portal-builder-modal")?.remove();
+const portalModal = document.createElement("div");
+portalModal.id = "portal-builder-modal";
+portalModal.style.cssText = "display:none;width:100%;border-top:1px solid #38bdf8;padding-top:6px;color:#f0f6fc;font-size:11px;";
+portalModal.innerHTML = `
+  <div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:6px;margin-bottom:5px;">
+    <div style="font-size:10px;color:#7dd3fc;font-weight:bold;margin-bottom:4px;">🗺️ Текущая локация (комната):</div>
+    <div style="display:flex;gap:4px;margin-bottom:4px;">
+      <select id="ed-current-map-sel" onchange="switchEditorLocation(this.value)" style="flex:1;padding:4px;background:#161b22;border:1px solid #38bdf8;color:#fff;border-radius:4px;font-weight:bold;">
+        <option value="default">Главный зал (default)</option>
+      </select>
+      <button type="button" onclick="const r=document.getElementById('new-loc-row');if(r)r.style.display=r.style.display==='none'?'flex':'none';" style="padding:4px 8px;background:#1f6feb;border:none;border-radius:4px;color:#fff;font-weight:bold;white-space:nowrap;">➕ Локация</button>
+    </div>
+  </div>
+
+  
+    
+    <div id="ed-maps-cards-list" style="display:flex;flex-direction:column;gap:4px;max-height:115px;overflow-y:auto;margin-bottom:5px;"></div>
+    <div id="new-loc-row" style="display:none;gap:4px;margin-top:4px;margin-bottom:4px;">
+      <input id="ed-new-loc-id" type="text" placeholder="ID (напр. forest)" style="flex:1;min-width:0;padding:4px;background:#161b22;border:1px solid #1f6feb;color:#fff;border-radius:4px;">
+      <input id="ed-new-loc-title" type="text" placeholder="Название" style="flex:1.2;min-width:0;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      <button type="button" onclick="createNewEditorLocation()" style="padding:4px 8px;background:#238636;border:none;border-radius:4px;color:#fff;font-weight:bold;">Создать</button>
+    </div>
+<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-top:4px;">
+      <span>Сетка:</span>
+      <input id="ed-map-cols" type="number" min="10" max="60" value="25" style="width:40px;padding:3px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      <span>×</span>
+      <input id="ed-map-rows" type="number" min="10" max="60" value="25" style="width:40px;padding:3px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+      <button type="button" onclick="applyMapGridSize()" style="padding:3px 7px;background:#238636;border:none;border-radius:4px;color:#fff;font-weight:bold;">Ок</button>
+      <label style="display:flex;align-items:center;gap:3px;color:#ffe58f;margin-left:auto;">
+        <input type="checkbox" id="ed-map-hidebg" onchange="toggleMapHideBg(this.checked)"> ⬛ Без bg.png
+      </label>
+    </div>
+  </div>
+
+  <div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:6px;margin-bottom:5px;">
+    <div style="font-size:10px;color:#ffe58f;font-weight:bold;margin-bottom:4px;">🌀 Настройка нового портала:</div>
+    <div style="display:flex;gap:4px;margin-bottom:4px;">
+      <input id="ed-pt-name" type="text" placeholder="Название (напр. В Тронный зал)" value="Портал" style="flex:1;padding:4px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;">
+    </div>
+    <div style="display:flex;gap:4px;align-items:center;">
+      <select id="ed-pt-target-map" style="flex:1.5;padding:4px;background:#161b22;border:1px solid #d4af37;color:#ffe58f;border-radius:4px;">
+        <option value="default">Куда: Главный зал</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:2px;">X:<input id="ed-pt-gx" type="number" value="9" min="0" max="40" style="width:36px;padding:3px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>
+      <label style="display:flex;align-items:center;gap:2px;">Y:<input id="ed-pt-gy" type="number" value="17" min="0" max="40" style="width:36px;padding:3px;background:#161b22;border:1px solid #484f58;color:#fff;border-radius:4px;"></label>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:5px;">
+    <button type="button" onclick="applyPortalPresetAndReady()" style="flex:2;padding:6px;background:#0284c7;border:none;border-radius:5px;color:#fff;font-weight:bold;">✅ Поставить портал на клетку</button>
+    <button type="button" onclick="portalModal.style.display='none'" style="flex:1;padding:6px;background:#30363d;border:none;border-radius:5px;color:#fff;">Скрыть</button>
+  </div>
+`;
+edBar.appendChild(portalModal);
+
+
+window.applyMapGridSize = function() {
+  const c = Math.max(10, Math.min(60, Number(document.getElementById("ed-map-cols")?.value) || 25));
+  const r = Math.max(10, Math.min(60, Number(document.getElementById("ed-map-rows")?.value) || 25));
+  window.currentMapCols = c;
+  window.currentMapRows = r;
+  if (typeof MAP_COLS !== "undefined") MAP_COLS = c;
+  if (typeof MAP_ROWS !== "undefined") MAP_ROWS = r;
+  if (typeof addChatLine === "function") addChatLine("", "📐 Размер сетки локации установлен: " + c + "×" + r, "#7dd3fc");
+};
+
+window.toggleMapHideBg = function(val) {
+  window.currentMapHideBg = Boolean(val);
+};
+
+window.openPortalBuilder = function() {
+  const cIn = document.getElementById('ed-map-cols'); if (cIn) cIn.value = MAP_COLS;
+  const rIn = document.getElementById('ed-map-rows'); if (rIn) rIn.value = MAP_ROWS;
+  const hIn = document.getElementById('ed-map-hidebg'); if (hIn) hIn.checked = Boolean(window.currentMapHideBg);
+  document.getElementById("char-spawn-modal").style.display = "none";
+  document.getElementById("tile-palette-modal").style.display = "none";
+  portalModal.style.display = "block";
+  setEditorBrush("portal");
+  if (typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "listMaps" }));
+  }
+  window.renderPortalMapsDropdowns();
+};
+
+window.renderPortalMapsDropdowns = function() {
+  const curSel = document.getElementById("ed-current-map-sel");
+  const tgtSel = document.getElementById("ed-pt-target-map");
+  const list = window.serverMapsList || [{ id: "default", title: "Главный зал (default)" }];
+  if (curSel) {
+    curSel.innerHTML = list.map(m => '<option value="' + m.id + '">' + m.title + '</option>').join("");
+    curSel.value = window.currentMapId || "default";
+  }
+  if (tgtSel) {
+    const prevTgt = tgtSel.value || window.currentMapId || "default";
+    tgtSel.innerHTML = list.map(m => '<option value="' + m.id + '">Куда: ' + m.title + '</option>').join("");
+    if (list.some(m => m.id === prevTgt)) tgtSel.value = prevTgt;
+  }
+
+  const cardsBox = document.getElementById("ed-maps-cards-list");
+  if (cardsBox) {
+    cardsBox.innerHTML = "";
+    list.forEach(m => {
+      const isCur = (m.id === (window.currentMapId || "default"));
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;justify-content:space-between;align-items:center;background:" + (isCur ? "#14293d" : "#161b22") + ";border:1px solid " + (isCur ? "#38bdf8" : "#30363d") + ";border-radius:5px;padding:4px 6px;font-size:11px;";
+      row.innerHTML = "<div style='overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'><b>" + (isCur ? "📍 " : "🗺️ ") + m.title + "</b> <span style='color:#8b949e;font-size:10px;'>[" + m.id + "]</span></div>";
+      const btns = document.createElement("div");
+      btns.style.cssText = "display:flex;gap:4px;flex-shrink:0;";
+      if (!isCur) {
+        const goBtn = document.createElement("button");
+        goBtn.type = "button";
+        goBtn.innerText = "🚀 Перейти";
+        goBtn.style.cssText = "padding:3px 7px;background:#0284c7;border:none;border-radius:4px;color:#fff;font-size:10px;font-weight:bold;cursor:pointer;";
+        goBtn.onclick = function() {
+          if (typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "switchMap", mapId: m.id, gx: 9, gy: 17 }));
+          }
+        };
+        btns.appendChild(goBtn);
+        if (m.id !== "default") {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.innerText = "🗑️";
+          delBtn.style.cssText = "padding:3px 6px;background:#7f1d1d;border:none;border-radius:4px;color:#fff;font-size:10px;cursor:pointer;";
+          delBtn.onclick = function() {
+            if (confirm("Удалить карту «" + m.title + "»?")) {
+              socket.send(JSON.stringify({ type: "deleteMap", mapId: m.id }));
+            }
+          };
+          btns.appendChild(delBtn);
+        }
+      } else {
+        const tag = document.createElement("span");
+        tag.innerText = "Вы здесь";
+        tag.style.cssText = "color:#38bdf8;font-size:10px;font-weight:bold;padding:2px 4px;";
+        btns.appendChild(tag);
+      }
+      row.appendChild(btns);
+      cardsBox.appendChild(row);
+    });
+  }
+
+};
+
+window.createNewEditorLocation = function() {
+  const idEl = document.getElementById("ed-new-loc-id");
+  const titleEl = document.getElementById("ed-new-loc-title");
+  const rawId = (idEl && idEl.value.trim()) ? idEl.value.trim() : ("map_" + Math.floor(Date.now() / 1000));
+  const cleanId = rawId.replace(/[^a-zA-Z0-9_-]/g, "") || ("map_" + Math.floor(Date.now() / 1000));
+  const title = (titleEl && titleEl.value.trim()) ? titleEl.value.trim() : cleanId;
+
+  window.currentMapId = cleanId;
+  window.currentMapTitle = title;
+  window.customWalls = new Set();
+  window.customTilesMap = {};
+  window.customDecorMap = {};
+  window.customPortals = [];
+  window.currentMapHideBg = true;
+  window.currentMapCols = 25;
+  window.currentMapRows = 25;
+  if (typeof MAP_COLS !== "undefined") MAP_COLS = 25;
+  if (typeof MAP_ROWS !== "undefined") MAP_ROWS = 25;
+  if (Array.isArray(enemies)) enemies.length = 0;
+  if (Array.isArray(worldItems)) worldItems.length = 0;
+
+  const row = document.getElementById("new-loc-row");
+  if (row) row.style.display = "none";
+  if (idEl) idEl.value = "";
+  if (titleEl) titleEl.value = "";
+
+  window.saveEditorMapToServer();
+  if (typeof addChatLine === "function") addChatLine("", "🗺️ Создана новая чистая карта: " + title + " [" + cleanId + "]", "#38bdf8");
+};
+
+window.switchEditorLocation = function(mapId) {
+  if (typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "switchMap", mapId: mapId }));
+  }
+};
+
+window.applyPortalPresetAndReady = function() {
+  const newIdInput = document.getElementById("ed-new-loc-id");
+  const newTitleInput = document.getElementById("ed-new-loc-title");
+  let targetId = document.getElementById("ed-pt-target-map")?.value || "default";
+
+  if (newIdInput && newIdInput.value.trim()) {
+    const cleanNewId = newIdInput.value.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+    const cleanTitle = (newTitleInput && newTitleInput.value.trim()) ? newTitleInput.value.trim() : cleanNewId;
+    if (cleanNewId && typeof socket !== "undefined" && socket && socket.readyState === WebSocket.OPEN) {
+      const freshMap = {
+        id: cleanNewId, title: cleanTitle, cols: 25, rows: 25, hideBg: true,
+        spawn: { gx: 9, gy: 17 }, walls: [], tiles: {}, decor: {}, portals: [], mobs: [], items: [], dropTable: []
+      };
+      socket.send(JSON.stringify({ type: "saveMap", mapId: cleanNewId, mapData: freshMap }));
+      targetId = cleanNewId;
+      newIdInput.value = "";
+      if (newTitleInput) newTitleInput.value = "";
+      const row = document.getElementById("new-loc-row");
+      if (row) row.style.display = "none";
+      if (typeof addChatLine === "function") addChatLine("", "🗺️ Автоматически создана новая локация: " + cleanTitle + " [" + cleanNewId + "]", "#38bdf8");
+    }
+  }
+
+  window.editorPortalPreset = {
+    name: document.getElementById("ed-pt-name")?.value.trim() || "Портал",
+    targetMapId: targetId,
+    targetGx: Math.max(0, Number(document.getElementById("ed-pt-gx")?.value) || 9),
+    targetGy: Math.max(0, Number(document.getElementById("ed-pt-gy")?.value) || 17)
+  };
+  portalModal.style.display = "none";
+  setEditorBrush("portal");
+  if (typeof addChatLine === "function") {
+    addChatLine("", "🌀 Нажмите на клетку, чтобы поставить портал в [" + targetId + "]", "#38bdf8");
+  }
+};
+
+if (!window._portalNetListenerBound) {
+  window._portalNetListenerBound = true;
+  setInterval(function() {
+    if (typeof socket !== "undefined" && socket && !socket._portalEvtAttached) {
+      socket._portalEvtAttached = true;
+      socket.addEventListener("message", function(ev) {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "mapsList" && Array.isArray(msg.maps)) {
+            window.serverMapsList = msg.maps;
+            if (msg.currentMapId) window.currentMapId = msg.currentMapId;
+            window.renderPortalMapsDropdowns();
+          } else if (msg.type === "mapUpdated" && msg.mapData) {
+            if (msg.mapId) window.currentMapId = msg.mapId;
+            if (msg.mapData.title) window.currentMapTitle = msg.mapData.title;
+            if (msg.forceSpawn && typeof hero !== "undefined" && hero) {
+              hero.gx = msg.forceSpawn.gx; hero.gy = msg.forceSpawn.gy;
+              hero.x = hero.gx * TILE_SIZE; hero.y = hero.gy * TILE_SIZE;
+              hero.targetGx = hero.gx; hero.targetGy = hero.gy;
+              hero.nextGx = hero.gx; hero.nextGy = hero.gy;
+              hero.path = []; hero.moving = false; hero.targetEnemy = null;
+            }
+          }
+        } catch (e) {}
+      });
+    }
+  }, 300);
+}
+
+document.body.appendChild(forgeModal);
+window.toggleDevTilesGrid = function() {
+  const g = document.getElementById("dev-tiles-grid");
+  const btn = document.getElementById("dev-grid-toggle");
+  if (!g) return;
+  const hidden = g.style.display === "none";
+  g.style.display = hidden ? "grid" : "none";
+  if (btn) btn.innerText = hidden ? "Свернуть" : "Плитки";
+};
+
+
+window.editorMerchantItems = window.editorMerchantItems || [
+  { icon: "🧪", name: "Эликсир жизни", type: "heal", val: 50, price: 25 },
+  { icon: "🗡️", name: "Стальной клинок", type: "atk", val: 12, price: 60 },
+  { icon: "📜", name: "Свиток мудрости", type: "lvl", val: 1, price: 100 }
+];
+window.renderEditorMerchantList = function() {
+  const box = document.getElementById("ed-merch-items-list");
+  if (!box) return;
+  box.innerHTML = window.editorMerchantItems.map((it, idx) =>
+    "<div style='position:relative;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:5px 3px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;'>" +
+      "<span onclick='window.editorMerchantItems.splice(" + idx + ",1);renderEditorMerchantList();' style='position:absolute;top:2px;right:4px;color:#ff7b72;font-weight:bold;font-size:10px;cursor:pointer;'>✖</span>" +
+      "<div style='font-size:18px;line-height:1.1;'>" + it.icon + "</div>" +
+      "<div style='font-size:9px;font-weight:bold;color:#f0f6fc;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'>" + it.name + "</div>" +
+      "<div style='font-size:9px;color:#ffd700;font-weight:bold;'>+" + it.val + " | " + it.price + " 💰</div>" +
+    "</div>"
+  ).join("");
+};
+window.addMerchantShopItem = function() {
+  window.editorMerchantItems.push({
+    icon: document.getElementById("ed-mitem-icon").value,
+    name: document.getElementById("ed-mitem-name").value.trim() || "Товар",
+    type: document.getElementById("ed-mitem-type").value,
+    val: Math.max(1, Number(document.getElementById("ed-mitem-val").value) || 20),
+    price: Math.max(1, Number(document.getElementById("ed-mitem-price").value) || 10)
+  });
+  renderEditorMerchantList();
+};
+
+window.openCharSetup = function(role) {
+  document.getElementById("ed-char-role").value = role;
+  document.getElementById("ed-enemy-fields").style.display = (role === "enemy") ? "block" : "none";
+  document.getElementById("ed-npc-fields").style.display = (role === "npc") ? "block" : "none";
+  const mf = document.getElementById("ed-merchant-fields");
+  if (mf) mf.style.display = (role === "merchant") ? "block" : "none";
+  if (role === "merchant") renderEditorMerchantList();
+  document.getElementById("char-spawn-modal").style.display = "block";
+  setEditorBrush(role === "merchant" ? "merchant" : (role === "npc" ? "npc" : "mob"));
+};
+
+window.applyCharPresetAndReady = function() {
+  const role = document.getElementById("ed-char-role").value;
+  window.editorMobPreset = {
+    isNpc: (role === "npc" || role === "merchant"), isMerchant: (role === "merchant"), merchName: document.getElementById("ed-merch-name")?.value.trim() || "Купец", shopItems: JSON.parse(JSON.stringify(window.editorMerchantItems || [])),
+    isBoss: Boolean(document.getElementById("ed-mob-boss")?.checked),
+    scale: Number(document.getElementById("ed-char-scale")?.value) || 1,
+    mobName: document.getElementById("ed-mob-name")?.value.trim() || "Страж",
+    mobTag: document.getElementById("ed-mob-tag")?.value.trim() || "",
     hp: Math.max(10, Number(document.getElementById("ed-mob-hp")?.value) || 70),
     dmg: Math.max(1, Number(document.getElementById("ed-mob-dmg")?.value) || 4),
     xp: Math.max(5, Number(document.getElementById("ed-mob-xp")?.value) || 40),
+    respawnSec: Math.max(3, Number(document.getElementById("ed-mob-resp")?.value) || 12),
+    customQuestId: document.getElementById("ed-npc-qid")?.value.trim() || "",
+    reqQuestId: document.getElementById("ed-npc-req-qid")?.value.trim() || "",
     name: document.getElementById("ed-npc-name")?.value.trim() || "Старейшина",
     title: document.getElementById("ed-npc-title")?.value.trim() || "Задание",
-    desc: document.getElementById("ed-npc-desc")?.value.trim() || "Помоги мне с заданием!",
+    desc: document.getElementById("ed-npc-desc")?.value.trim() || "Помоги мне!",
     questType: document.getElementById("ed-npc-qtype")?.value || "kill",
+    targetTag: document.getElementById("ed-npc-target-tag")?.value.trim() || "",
     goalCount: Math.max(1, Number(document.getElementById("ed-npc-goal")?.value) || 3),
     rewardXp: Math.max(10, Number(document.getElementById("ed-npc-xp")?.value) || 120),
     rewardIcon: document.getElementById("ed-npc-ricon")?.value || "🗡️",
@@ -238,31 +1134,43 @@ window.confirmSpawnCharacter = function() {
     rewardType: document.getElementById("ed-npc-rtype")?.value || "atk",
     rewardVal: Math.max(1, Number(document.getElementById("ed-npc-rval")?.value) || 15)
   };
-  window.editorMobPreset = p;
-  if (window.pendingCharPos) {
-    const cgx = window.pendingCharPos.gx;
-    const cgy = window.pendingCharPos.gy;
-    const newId = enemies.reduce((m, x) => Math.max(m, x.id), 0) + 1;
-    const en = createEnemy(newId, cgx, cgy, isNpc ? 9999 : p.hp);
-    en.spawnGx = cgx; en.spawnGy = cgy;
-    en.dmg = p.dmg;
-    en.xp = p.xp;
-    en.scale = Number(document.getElementById("ed-char-scale")?.value) || 1;
-    en.isNpc = isNpc;
-    if (isNpc) {
-      en.npcData = {
-        questId: "q_" + newId + "_" + Date.now(),
-        name: p.name, title: p.title, desc: p.desc,
-        questType: p.questType, goalCount: p.goalCount, rewardXp: p.rewardXp,
-        rewardIcon: p.rewardIcon, rewardName: p.rewardName, rewardType: p.rewardType, rewardVal: p.rewardVal
-      };
-    }
-    enemies.push(en);
-    if (typeof addChatLine === "function") {
-      addChatLine("", isNpc ? ("🧙 Установлен квестовый NPC: " + p.name) : ("👹 Установлен враг (HP: " + p.hp + ")"), "#2ecc71");
-    }
+  document.getElementById("char-spawn-modal").style.display = "none";
+  if (typeof addChatLine === "function") {
+    addChatLine("", role === "npc" ? ("🧙 Нажмите на клетку, чтобы поставить NPC «" + window.editorMobPreset.name + "»") : ("👹 Нажмите на клетку, чтобы поставить «" + window.editorMobPreset.mobName + "»"), "#ffe58f");
   }
-  closeCharSpawnModal();
+};
+
+window.spawnConfiguredCharacterAt = function(cgx, cgy) {
+  const p = window.editorMobPreset;
+  const newId = enemies.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+  const en = createEnemy(newId, cgx, cgy, p.isNpc ? 9999 : p.hp);
+  en.spawnGx = cgx; en.spawnGy = cgy;
+  en.dmg = p.dmg; en.xp = p.xp;
+  en.scale = p.isNpc ? 1 : (p.scale || 1);
+  en.mobTag = p.mobTag || "";
+  en.mobName = p.mobName || "";
+  en.isBoss = Boolean(p.isBoss);
+  en.respawnSec = p.respawnSec || 12;
+  en.isNpc = Boolean(p.isNpc);
+  if (p.isMerchant) {
+    en.npcData = { isMerchant: true, name: p.merchName || "Купец", shopItems: p.shopItems || [] };
+  } else if (en.isNpc) {
+    en.npcData = {
+      questId: p.customQuestId || ("q_" + newId + "_" + Date.now()),
+      reqQuestId: p.reqQuestId || "",
+      name: p.name, title: p.title, desc: p.desc,
+      questType: p.questType, targetTag: p.targetTag || "", goalCount: p.goalCount, rewardXp: p.rewardXp,
+      rewardIcon: p.rewardIcon, rewardName: p.rewardName, rewardType: p.rewardType, rewardVal: p.rewardVal
+    };
+  }
+  enemies.push(en);
+};
+
+window.clearAllEnemiesConfirm = function() {
+  if (confirm("Удалить всех мобов и NPC с карты?")) {
+    enemies.length = 0;
+    if (typeof addChatLine === "function") addChatLine("", "🗑️ Все персонажи удалены (нажмите Сохранить)", "#ff7b72");
+  }
 };
 
 window.renderDropTableUI = function() {
@@ -272,90 +1180,61 @@ window.renderDropTableUI = function() {
     d.icon + " " + d.name + " (+" + d.val + ", шанс " + d.chance + "%) <span onclick='removeDropItem(" + i + ")' style='color:#ff7b72;cursor:pointer;'>[✖]</span>"
   ).join("<br>");
 };
-
-window.removeDropItem = function(idx) {
-  window.serverDropTable.splice(idx, 1);
-  renderDropTableUI();
-};
-
-window.openForgeModal = function() {
-  renderDropTableUI();
-  document.getElementById("forge-modal").style.display = "flex";
-  isUiOpen = true;
-};
-
-window.closeForgeModal = function() {
-  document.getElementById("forge-modal").style.display = "none";
-  isUiOpen = false;
-};
-
+window.removeDropItem = function(idx) { window.serverDropTable.splice(idx, 1); renderDropTableUI(); };
+window.openForgeModal = function() { renderDropTableUI(); document.getElementById("forge-modal").style.display = "flex"; isUiOpen = true; };
+window.closeForgeModal = function() { document.getElementById("forge-modal").style.display = "none"; isUiOpen = false; };
 window.selectItemForBrush = function() {
-  window.editorLootPreset = {
-    icon: document.getElementById("ed-item-icon").value,
-    name: document.getElementById("ed-item-name").value.trim() || "Трофей",
-    type: document.getElementById("ed-item-type").value,
-    val: Math.max(1, Number(document.getElementById("ed-item-val").value) || 20)
-  };
-  setEditorBrush("loot");
-  closeForgeModal();
+  window.editorLootPreset = { icon: document.getElementById("ed-item-icon").value, name: document.getElementById("ed-item-name").value.trim() || "Трофей", type: document.getElementById("ed-item-type").value, val: Math.max(1, Number(document.getElementById("ed-item-val").value) || 20) };
+  setEditorBrush("loot"); closeForgeModal();
 };
-
 window.addItemToDropTable = function() {
-  window.serverDropTable.push({
-    icon: document.getElementById("ed-item-icon").value,
-    name: document.getElementById("ed-item-name").value.trim() || "Трофей",
-    type: document.getElementById("ed-item-type").value,
-    val: Math.max(1, Number(document.getElementById("ed-item-val").value) || 20),
-    chance: Math.max(1, Math.min(100, Number(document.getElementById("ed-item-chance").value) || 35))
-  });
+  window.serverDropTable.push({ icon: document.getElementById("ed-item-icon").value, name: document.getElementById("ed-item-name").value.trim() || "Трофей", type: document.getElementById("ed-item-type").value, val: Math.max(1, Number(document.getElementById("ed-item-val").value) || 20), chance: Math.max(1, Math.min(100, Number(document.getElementById("ed-item-chance").value) || 35)) });
   renderDropTableUI();
 };
-
 window.setEditorBrush = function(b) {
   window.editorBrush = b;
   const bar = document.getElementById("editor-toolbar");
   if (!bar) return;
-  if (b === "mob") { const m = document.getElementById("char-spawn-modal"); if (m) m.style.display = "block"; }
   bar.querySelectorAll("button").forEach(el => {
     if (el.id && el.id.startsWith("br-")) {
-      const isSelected = (el.id === "br-" + b);
-      el.style.background = isSelected ? "#d4af37" : "#1c222b";
-      el.style.color = isSelected ? "#111" : "#fff";
+      const sel = (el.id === "br-" + b);
+      el.style.background = sel ? "#d4af37" : "#1c222b";
+      el.style.color = sel ? "#111" : "#fff";
     }
   });
-
 };
-
-const mobBtnEl = document.getElementById("br-mob");
-if (mobBtnEl) {
-  mobBtnEl.onclick = function() { window.setEditorBrush("mob"); };
-}
 
 window.toggleEditorMode = function(state) {
   window.isEditorMode = state;
   const bar = document.getElementById("editor-toolbar");
   if (bar) bar.style.display = state ? "flex" : "none";
   if (state && typeof closeAllModals === "function") closeAllModals();
-  if (typeof addChatLine === "function") {
-    addChatLine("", state ? "🛠️ Режим редактора карты ВКЛЮЧЕН" : "Редактор карты закрыт", "#f1c40f");
-  }
 };
 
 window.saveEditorMapToServer = function() {
   const payload = {
+    id: window.currentMapId || "default",
+    title: window.currentMapTitle || "Главный зал",
+    cols: MAP_COLS || 25,
+    rows: MAP_ROWS || 25,
+    hideBg: Boolean(window.currentMapHideBg),
     spawn: window.HERO_SPAWN || { gx: 9, gy: 17 },
     walls: Array.from(window.customWalls || []),
+    tiles: window.customTilesMap || {},
+    decor: window.customDecorMap || {},
+    portals: window.customPortals || [],
     dropTable: window.serverDropTable || [],
     mobs: enemies.map(e => ({
       id: e.id, gx: e.spawnGx || e.gx, gy: e.spawnGy || e.gy,
-      hp: e.maxHp, dmg: e.dmg || 4, xp: e.xp || 40, scale: e.scale || 1, mobName: e.mobName || "",
+      hp: e.maxHp, dmg: e.dmg || 4, xp: e.xp || 40, scale: e.scale || 1,
+      mobTag: e.mobTag || "", mobName: e.mobName || "", isBoss: Boolean(e.isBoss), respawnSec: e.respawnSec || 12,
       isNpc: Boolean(e.isNpc), npcData: e.npcData || null
     })),
     items: worldItems.filter(i => !i.collected).map(i => ({ gx: i.gx, gy: i.gy, icon: i.icon, name: i.name, type: i.type, val: i.val }))
   };
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify({ type: "saveMap", mapData: payload }));
-    if (typeof addChatLine === "function") addChatLine("", "✅ Карта, персонажи и квесты сохранены!", "#2ecc71");
+    if (typeof addChatLine === "function") addChatLine("", "✅ Карта, боссы, теги и квесты сохранены!", "#2ecc71");
   }
 };
 
@@ -371,36 +1250,37 @@ window.handleEditorCanvasTap = function(e) {
 
   const key = cgx + "," + cgy;
   if (window.editorBrush === "move") {
-    hero.gx = cgx; hero.gy = cgy;
-    hero.x = cgx * TILE_SIZE; hero.y = cgy * TILE_SIZE;
-    hero.targetGx = cgx; hero.targetGy = cgy;
-    hero.nextGx = cgx; hero.nextGy = cgy;
-    hero.path = new Array();
-    hero.moving = false;
-    hero.targetEnemy = null;
+    hero.gx = cgx; hero.gy = cgy; hero.x = cgx * TILE_SIZE; hero.y = cgy * TILE_SIZE;
+    hero.targetGx = cgx; hero.targetGy = cgy; hero.nextGx = cgx; hero.nextGy = cgy;
+    hero.path = []; hero.moving = false; hero.targetEnemy = null;
+  } else if (window.editorBrush === "tile") {
+    window.paintTileAtCell(cgx, cgy);
   } else if (window.editorBrush === "wall") {
     if (window.customWalls.has(key)) window.customWalls.delete(key);
     else window.customWalls.add(key);
-  } else if (window.editorBrush === "mob") {
-    window.pendingCharPos = { gx: cgx, gy: cgy }; window.confirmSpawnCharacter();
+  } else if (window.editorBrush === "mob" || window.editorBrush === "npc" || window.editorBrush === "merchant") {
+    window.spawnConfiguredCharacterAt(cgx, cgy);
   } else if (window.editorBrush === "loot") {
     worldItems.push(Object.assign({ gx: cgx, gy: cgy, collected: false }, window.editorLootPreset));
+  } else if (window.editorBrush === "portal") {
+    window.customPortals = window.customPortals.filter(p => !(p.gx === cgx && p.gy === cgy));
+    window.customPortals.push(Object.assign({ gx: cgx, gy: cgy }, window.editorPortalPreset));
   } else if (window.editorBrush === "spawn") {
     window.HERO_SPAWN = { gx: cgx, gy: cgy };
+    if (typeof addChatLine === "function") addChatLine("", "⛩️ Точка Алтаря перенесена на (" + cgx + ", " + cgy + ")", "#ffe58f");
   } else if (window.editorBrush === "erase") {
+    delete window.customTilesMap[key];
+    delete window.customDecorMap[key];
     window.customWalls.delete(key);
     for (let i = enemies.length - 1; i >= 0; i--) { if (cgx === enemies[i].gx && cgy === enemies[i].gy) enemies.splice(i, 1); }
-    for (let i = worldItems.length - 1; i >= 0; i--) {
-      if (worldItems[i].gx === cgx && worldItems[i].gy === cgy) worldItems.splice(i, 1);
-    }
+    for (let i = worldItems.length - 1; i >= 0; i--) { if (worldItems[i].gx === cgx && worldItems[i].gy === cgy) worldItems.splice(i, 1); }
+    window.customPortals = window.customPortals.filter(p => !(p.gx === cgx && p.gy === cgy));
   }
 };
 
 if (!window._editorTouchBound) {
   window._editorTouchBound = true;
-  canvas.addEventListener("touchstart", function(e) {
-    if (window.handleEditorCanvasTap) window.handleEditorCanvasTap(e);
-  }, true);
+  canvas.addEventListener("touchstart", function(e) { if (window.handleEditorCanvasTap) window.handleEditorCanvasTap(e); }, true);
 }
 
 if (!window._adminBtnWatcher) {
@@ -410,23 +1290,16 @@ if (!window._adminBtnWatcher) {
     const backBtn = btns.find(b => b.textContent && b.textContent.includes("Назад в меню"));
     if (!backBtn || !backBtn.parentElement) return;
     const ab = document.createElement("button");
-    ab.id = "admin-open-btn";
-    ab.type = "button";
-    ab.innerText = "👑 Админ-панель (Редактор)";
+    ab.id = "admin-open-btn"; ab.type = "button"; ab.innerText = "👑 Панель разработчика";
     ab.style.cssText = "width:100%;padding:8px;margin-top:8px;background:linear-gradient(180deg,#8e44ad,#6c3483);border:1px solid #d4af37;border-radius:8px;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;";
     ab.onclick = function() {
-      if (localStorage.getItem("rpg_admin_unlocked") === "1") {
-        toggleEditorMode(true);
-      } else {
-        const pin = prompt("Введите пин-код мастера (по умолчанию 1234):");
-        if (pin === "1234") {
-          localStorage.setItem("rpg_admin_unlocked", "1");
-          toggleEditorMode(true);
-        } else if (pin !== null) {
-          alert("Неверный пин-код!");
-        }
+      if (localStorage.getItem("rpg_admin_unlocked") === "1") toggleEditorMode(true);
+      else {
+        const pin = prompt("Введите пин-код мастера (1234):");
+        if (pin === "1234") { localStorage.setItem("rpg_admin_unlocked", "1"); toggleEditorMode(true); }
       }
     };
     backBtn.parentElement.insertBefore(ab, backBtn);
   }, 600);
 }
+if (window._lastMapData) window.applyMapData(window._lastMapData);

@@ -1,0 +1,35 @@
+{
+  "id": "forest",
+  "title": "Лес",
+  "cols": 25,
+  "rows": 25,
+  "hideBg": true,
+  "spawn": {
+    "gx": 11,
+    "gy": 20
+  },
+  "walls": [],
+  "tiles": {},
+  "decor": {},
+  "portals": [
+    {
+      "gx": 12,
+      "gy": 23,
+      "name": "В Главный зал",
+      "targetMapId": "default",
+      "targetGx": 9,
+      "targetGy": 17
+    }
+  ],
+  "dropTable": [
+    {
+      "icon": "💰",
+      "name": "Золото",
+      "type": "gold",
+      "val": 25,
+      "chance": 50
+    }
+  ],
+  "mobs": [],
+  "items": []
+}
