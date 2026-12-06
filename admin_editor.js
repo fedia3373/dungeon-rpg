@@ -221,7 +221,7 @@ window.saveEditorMapToServer = function() {
     spawn: window.HERO_SPAWN || { gx: 9, gy: 17 },
     walls: Array.from(window.customWalls),
     dropTable: window.serverDropTable,
-    mobs: enemies.map(e => ({ id: e.id, gx: e.spawnGx || e.gx, gy: e.spawnGy || e.gy, hp: e.maxHp, dmg: e.dmg || 4, xp: e.xp || 40 })),
+    mobs: enemies.map(e => ({ id: e.id, gx: e.gx, gy: e.gy, hp: e.maxHp, dmg: e.dmg || 4, xp: e.xp || 40 })),
     items: worldItems.filter(i => !i.collected).map(i => ({ gx: i.gx, gy: i.gy, icon: i.icon, name: i.name, type: i.type, val: i.val }))
   };
   if (socket && socket.readyState === WebSocket.OPEN) {

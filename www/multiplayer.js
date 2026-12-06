@@ -28,7 +28,7 @@ if (location.port === "8000" || location.hostname.includes("loca.lt")) {
 }
 
 function applyServerMobs(serverMobs) {
-  if (!Array.isArray(serverMobs) || !Array.isArray(enemies)) return;
+  if (window.isEditorMode || !Array.isArray(serverMobs) || !Array.isArray(enemies)) return;
   const srvIds = new Set(serverMobs.map(m => m.id));
   for (let i = enemies.length - 1; i >= 0; i--) {
     if (!srvIds.has(enemies[i].id)) enemies.splice(i, 1);
