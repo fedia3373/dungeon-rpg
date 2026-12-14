@@ -1,0 +1,31 @@
+{
+  "listings": [
+    {
+      "id": "lot_1796785599422_757",
+      "sellerName": "Admin",
+      "sellerKey": "admin",
+      "price": 480,
+      "createdAt": 1796785599422,
+      "item": {
+        "icon": "🗡️",
+        "name": "Клинок Стража",
+        "type": "atk",
+        "val": 15
+      }
+    },
+    {
+      "id": "lot_1796785577612_938",
+      "sellerName": "Admin",
+      "sellerKey": "admin",
+      "price": 50,
+      "createdAt": 1796785577612,
+      "item": {
+        "icon": "🧪",
+        "name": "Эликсир жизни",
+        "type": "heal",
+        "val": 50
+      }
+    }
+  ],
+  "pendingGold": {}
+}

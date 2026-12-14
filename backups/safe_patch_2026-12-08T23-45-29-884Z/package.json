@@ -1,0 +1,11 @@
+{
+  "name": "dungeon-rpg",
+  "version": "1.4.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

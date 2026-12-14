@@ -1,0 +1,1 @@
+Этап 7: защита gold, bag и equip от подмены через клиентский saveProfile. Добавлен profile_economy_guard.js и тест tests/profile_economy_guard_test.js. Существующие профили не изменены. Полная серверная выдача наград и предметов ещё не реализована. См. SECURITY_STAGE7_ECONOMY_GUARD_RU.md.
