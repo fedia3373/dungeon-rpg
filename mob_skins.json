@@ -1,0 +1,23 @@
+[
+  {
+    "id": "part_1797901655000",
+    "name": "bone_1797901655000_1000037254.png",
+    "imgUrl": "/mob_skins/bone_1797901655000_1000037254.png",
+    "cols": 1,
+    "scale": 1
+  },
+  {
+    "id": "sheet_1797901703159",
+    "name": "слизень",
+    "imgUrl": "/mob_skins/sheet_1797901703159_1000037254.png",
+    "cols": 1,
+    "scale": 1
+  },
+  {
+    "id": "part_1797901743340",
+    "name": "bone_1797901743340_1000037254.png",
+    "imgUrl": "/mob_skins/bone_1797901743340_1000037254.png",
+    "cols": 1,
+    "scale": 1
+  }
+]

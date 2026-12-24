@@ -1,0 +1,16 @@
+accounts.json
+accounts.json.tmp
+start.sh
+players_data.json
+market_data.json
+elveria_*.txt
+BACKUP_*/
+node_modules/
+
+crystal_market_data.json
+*.tmp
+*.log
+*.keystore
+*.jks
+.env
+*.before_*

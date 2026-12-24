@@ -1,0 +1,8 @@
+{
+  "appId": "com.elveria.rpg",
+  "appName": "Elveria",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  }
+}

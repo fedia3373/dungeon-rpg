@@ -1,0 +1,144 @@
+[
+  {
+    "id": "skel_1797899791888",
+    "name": "Рыцарь Элверии",
+    "preset": "warrior",
+    "scale": 1,
+    "parts": {
+      "body": {
+        "imgUrl": "",
+        "pivX": 0.5,
+        "pivY": 0.5,
+        "offX": 0,
+        "offY": -24,
+        "deg": 0
+      },
+      "head": {
+        "imgUrl": "",
+        "pivX": 0.5,
+        "pivY": 0.85,
+        "offX": 0,
+        "offY": -36,
+        "deg": 0
+      },
+      "weapon": {
+        "imgUrl": "/mob_skins/bone_1797901743340_1000037254.png",
+        "pivX": 0.5,
+        "pivY": 0.85,
+        "offX": 13,
+        "offY": -18,
+        "deg": -25
+      },
+      "shield": {
+        "imgUrl": "",
+        "pivX": 0.5,
+        "pivY": 0.5,
+        "offX": -11,
+        "offY": -22,
+        "deg": 0
+      },
+      "legs": {
+        "imgUrl": "",
+        "pivX": 0.5,
+        "pivY": 0.2,
+        "offX": 0,
+        "offY": -12,
+        "deg": 0
+      }
+    },
+    "anim": {
+      "breath": 2,
+      "walkSwing": 22,
+      "walkSpeed": 0.9,
+      "atkWindup": -65,
+      "atkStrike": 75,
+      "atkSpeed": 0.9,
+      "wingMode": false
+    }
+  },
+  {
+    "id": "sheet_1797901703159",
+    "name": "слизень",
+    "imgUrl": "/mob_skins/sheet_1797901703159_1000037254.png",
+    "sheetMode": "set8x2",
+    "cols": 16,
+    "rows": 6,
+    "fps": 8,
+    "atkFps": 10,
+    "scale": 0.45,
+    "rowIdle": 0,
+    "rowWalk": 1,
+    "rowAtk": 2,
+    "removeBg": true,
+    "offX": 140,
+    "offY": 85
+  },
+  {
+    "id": "sheet_srv_bone_1797901655000_1000037254.png",
+    "name": "Slizen.png",
+    "imgUrl": "/mob_skins/bone_1797901655000_1000037254.png",
+    "sheetMode": "set8x2",
+    "cols": 16,
+    "rows": 6,
+    "fps": 8,
+    "atkFps": 10,
+    "scale": 0.6,
+    "removeBg": true,
+    "offX": 140,
+    "offY": 85,
+    "clips": {
+      "idle": [],
+      "walk": [
+        {
+          "x": 131,
+          "y": 88,
+          "w": 87,
+          "h": 116
+        },
+        {
+          "x": 213,
+          "y": 92,
+          "w": 79,
+          "h": 108
+        },
+        {
+          "x": 291,
+          "y": 92,
+          "w": 79,
+          "h": 108
+        },
+        {
+          "x": 371,
+          "y": 92,
+          "w": 79,
+          "h": 108
+        }
+      ],
+      "attack": [],
+      "hurt": [],
+      "death": []
+    },
+    "preset": "warrior",
+    "anim": {
+      "breath": 2,
+      "walkSwing": 22,
+      "walkSpeed": 1,
+      "atkWindup": -65,
+      "atkStrike": 75,
+      "atkSpeed": 1,
+      "wingMode": false
+    }
+  },
+  {
+    "id": "sheet_srv_bone_1797901743340_1000037254.png",
+    "name": "bone_1797901743340_1000037254.png",
+    "imgUrl": "/mob_skins/bone_1797901743340_1000037254.png",
+    "sheetMode": "block6x6",
+    "cols": 6,
+    "rows": 6,
+    "fps": 8,
+    "atkFps": 10,
+    "scale": 0.6,
+    "removeBg": true
+  }
+]

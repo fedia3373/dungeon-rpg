@@ -1,0 +1,15 @@
+{
+  "name": "dungeon-rpg",
+  "version": "2.1.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test:profile-api": "node tests/profile_transaction_test.js",
+    "test:economy-guard": "node tests/profile_economy_guard_test.js",
+    "test:integrity": "node tests/project_integrity_test.js",
+    "test": "node tests/arsenal_test.js && node tests/scenery_test.js && node tests/encounters_test.js && node tests/project_integrity_test.js && node tests/profile_economy_guard_test.js && node tests/profile_transaction_test.js && node tests/client_test.js && node tests/world_test.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}
